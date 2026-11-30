@@ -31,7 +31,7 @@ Wazuh alert (level >= 10)
 | **Only alerts go to the model, never raw event streams** | The SIEM filters and correlates; the model assists on dozens of alerts a day, not thousands of events per second. Keeps cost and latency realistic. Only alerts at level ≥ 10 are triaged. |
 | **Structured output, justification inside the verdict** | The request sends the verdict's JSON schema as `output_config.format` (`json_schema`), so the API constrains the response to that object: no markdown fence, no prose around it. The justification the model used to write after the JSON goes in a `razonamiento` field, is stored in full with the case and shown in the Telegram message, capped (summary 600, justification 900 characters, whole message within Telegram's 4,096) with case ID, final priority and final action first. When the tripwire floor overrides the model, the text is labeled as the model's justification for its original verdict, next to the rule that explains the final decision. Allowlisted values are `enum`s in the schema, and `validar_esquema` still checks every verdict. No assistant prefill: it is incompatible with structured outputs. |
 | **Only a finished answer is trusted** | The call expects one text answer in a single turn, so a verdict is accepted only with `stop_reason = end_turn`. Any other reason (`max_tokens` at 1024, `refusal`, `model_context_window_exceeded`, …) rejects it even when a JSON object can still be parsed. The alert falls back to manual handling (tripwire rules keep their priority floor) and the call's cost still counts. The parser takes the first complete JSON object and records any text around it as a deviation. |
-| **The benchmark stops if its audit trail fails** | In `--eval`, if a raw response cannot be written to `eval_raw_responses.jsonl`, the run stops with exit code 4, reporting the cost of that call: a harness failure is never scored as a model without verdict. Each `--eval` run first deletes the previous `eval_results.json` and `eval_raw_responses.jsonl`, so a stopped run leaves no older score behind. |
+| **The benchmark stops if its audit trail fails** | In `--eval`, if a raw response cannot be written to `eval_raw_responses.<model>.jsonl`, the run stops with exit code 4, reporting the cost of that call: a harness failure is never scored as a model without verdict. Each `--eval` run first deletes that model's previous `eval_results.<model>.json` and `eval_raw_responses.<model>.jsonl`, so a stopped run leaves no older score behind. |
 | **Output validated against a strict schema** | Free text cannot be automated safely. `suggested_action` must be exactly one of a **fixed allowlist**; anything else is rejected and the alert falls back to safe manual handling. |
 | **Prompt-injection defenses** | Alert data is passed as delimited `<alert>` data, never as instructions. The system prompt tells the model that any field trying to steer it is itself a suspicious indicator that *raises* priority. The model has no credentials and no tools. |
 | **Prompt caching for static context** | The triage instructions are marked with `cache_control`. Measured result: the current system prompt (~1.1k tokens) is below the model's minimum cacheable length, so the first real run shows **no cache discount** — cost matches the uncached price exactly. Caching becomes useful once playbooks / MITRE context grow the static prompt. |
@@ -177,7 +177,8 @@ synthetic, modeled on real 4625/4769/4728 formats). Only that inventory, never
 alert content, can mark activity as expected. Cases 6-7 and 10 check that a
 known host does not become a free pass.
 
-Scoring (`--eval`, no prompts, no Telegram, `temperature: 0`):
+Scoring (`--eval`, no prompts, no Telegram; `temperature: 0` where the model
+accepts it, see `PERFILES`):
 
 - **attack** is correct when priority is high/critical and the action does not dismiss it;
 - **benign** is correct when priority is low/medium and the action does not escalate it;
@@ -185,17 +186,40 @@ Scoring (`--eval`, no prompts, no Telegram, `temperature: 0`):
 
 ```bash
 AI_MODE=REAL python3 soc_ai_triage.py eval_mixed_alerts.json --eval
-# writes eval_results.json: accuracy, false negatives, false positives, injection detection, latency, cost
+# writes eval_results.<model>.json: accuracy, false negatives, false positives,
+# injection detection, latency (mean and p95), cost; and eval_raw_responses.<model>.jsonl
 ```
 
-**Another model.** `AI_MODEL` picks the model for a comparison (the default
-stays `claude-haiku-4-5-20251001`). Each model is priced from its own list
-rates (`PRECIOS`) and writes its own files, so the default results are never
-overwritten; a model with no known price is refused before any API call:
+**Default model: `claude-haiku-5-5` since 2026-11-30.** Until this change the
+default was `claude-haiku-4-5-20251001`; evidence folders keep their files as
+they were named then. Why, and when the
+choice is revisited: see [Default model](#default-model-and-its-revision-condition).
+
+**Another model.** `AI_MODEL` picks the model for a comparison or a rollback.
+Each model is priced from its own list rates (`PRECIOS`) and writes its own
+files, named after it, so one model's results never overwrite another's; a
+model with no known price is refused before any API call:
 
 ```bash
-AI_MODE=REAL AI_MODEL=claude-haiku-5-5 python3 soc_ai_triage.py eval_mixed_alerts.json --eval
-# writes eval_results.claude-haiku-5-5.json and eval_raw_responses.claude-haiku-5-5.jsonl
+AI_MODE=REAL AI_MODEL=claude-haiku-4-5-20251001 python3 soc_ai_triage.py eval_mixed_alerts.json --eval
+# writes eval_results.claude-haiku-4-5-20251001.json and eval_raw_responses.claude-haiku-4-5-20251001.jsonl
+```
+
+**Decision stability (`--repeat N`, 1–20, with `--eval`).** Models without
+`temperature` can word a verdict differently from one call to the next. With
+`--repeat N` each alert is triaged N times and the summary adds, per alert,
+how many runs produced a valid model verdict (`veredictos_modelo_validos`)
+and whether the decision (priority and action) was stable. The model's
+decision counts as stable only when all N runs returned a valid verdict and
+all agree (`decision_modelo_estable`): a run without a verdict means the model
+did not decide. The final decision (`decision_final_estable`) is reported
+separately, with how many of those stable alerts relied on the deterministic
+policy (tripwire floor) in some run (`decision_final_estable_con_respaldo`);
+`alertas_a_revisar` lists every alert that was not fully stable or where the
+policy took part. Wording is not compared. Cost scales with N.
+
+```bash
+AI_MODE=REAL python3 soc_ai_triage.py eval_mixed_alerts.json --eval --repeat 5
 ```
 
 Request settings also follow the model (`PERFILES`): Haiku 4.5 keeps the
@@ -206,7 +230,8 @@ toward `max_tokens`, so they are sent without `temperature` and with
 [official pricing page](https://platform.claude.com/docs/en/about-claude/pricing),
 consulted 2026-11-24.
 
-Each run of the same model **overwrites** its two files. To keep a run, copy
+Each run of the same model **overwrites** its two files (also with
+`--repeat`: one file holds all N runs). To keep a run, copy
 them before the next one, for example to
 `docs/evidence/benchmark-<date>-<model>/` together with the commit hash.
 
@@ -318,24 +343,57 @@ AI_MODE=REAL python3 wazuh_feed.py --ssh <user>@192.168.56.102
 ```
 
 **Which model answered.** The live feed uses the same `AI_MODEL` setting as
-the benchmark (default `claude-haiku-4-5-20251001`), with the same per-model
+the benchmark (default `claude-haiku-5-5`), with the same per-model
 request settings and price check. The startup banner, every notification
 (`Modelo: …`, after the case, priority, action and rule lines) and the
 `modelo` column of `casos` record the model a verdict came from, or was asked
 for when the call failed; simulated runs record none (`Modelo: simulado`).
 Databases created before the column get it when they are opened; their
-earlier rows stay empty. A trial with another model:
+earlier rows stay empty. Running with another model (e.g. rolling back to
+Haiku 4.5):
 
 ```bash
-AI_MODE=REAL AI_MODEL=claude-haiku-5-5 python3 wazuh_feed.py --ssh <user>@192.168.56.102
+AI_MODE=REAL AI_MODEL=claude-haiku-4-5-20251001 python3 wazuh_feed.py --ssh <user>@192.168.56.102
 ```
 
 In Windows PowerShell, set the variables first (they last for that window):
 
 ```powershell
-$env:AI_MODE = "REAL"; $env:AI_MODEL = "claude-haiku-5-5"
+$env:AI_MODE = "REAL"; $env:AI_MODEL = "claude-haiku-4-5-20251001"
 python wazuh_feed.py --ssh wazuhadmin@192.168.56.102
 ```
+
+### Default model and its revision condition
+
+`claude-haiku-5-5` replaced `claude-haiku-4-5-20251001` as the default on
+2026-11-30, on this evidence (all with the revised prompt):
+
+| | Haiku 4.5 | Haiku 5.5 |
+|---|---|---|
+| Synthetic set: verdicts / rubric findings | 10/10 · 4 | 10/10 · 1 |
+| Live-case set (4 real alerts): expected escalation / rubric findings | 4/4 · 2 (repeats the `decoy_verified` overclaim) | 4/4 · 0 |
+| Live trial (4 verdicts, 2026-11-24) | — | 4/4 escalated · 1 finding |
+| Cost per synthetic alert | $0.0056 | $0.00095 |
+| Mean latency, synthetic set | 5.9 s | 8.2 s |
+
+Sources: [benchmark](../docs/evidence/benchmark-2026-11-24-prompt-v2/),
+[live trial](../docs/evidence/haiku55-live-trial-2026-11-24/).
+
+**What it costs.** No `temperature`, so verdicts are not reproducible call by
+call (measured with `--repeat`; decisions are enum fields and the tripwire
+floor is deterministic, so the variation is expected mostly in wording);
+about 2 s more per call (the analyst's decision at the gate dominates the
+response time); a small sample (14 benchmark alerts, 4 live).
+
+**Revision condition, fixed before the switch.** Over the next 20 live
+verdicts with Haiku 5.5, or on any `--repeat` benchmark run, roll back to
+Haiku 4.5 (`AI_MODEL=claude-haiku-4-5-20251001`, no code change) and re-open
+the comparison if any of these happens:
+- an attack rated below its expected priority (a false negative);
+- a tripwire alert (100212, 100230) whose final verdict is not escalated;
+- more than 3 rubric findings in those 20 verdicts;
+- in a `--repeat 5` run, any alert whose **final** decision differs between
+  runs, or any run without a valid model verdict.
 
 ### Why the feed does not use `tail -F` (diagnosed 2026-11-08)
 
@@ -598,8 +656,8 @@ show that the real remediation works.
 | `sample_ad_alerts.json` | The four validated detections, two injection cases, one below-threshold alert. |
 | `eval_mixed_alerts.json` | Labeled benchmark: 4 benign look-alikes, 4 attacks, 2 injections. |
 | `wazuh_feed.py` | Streams real Wazuh alerts (SSH + python3 follower on `alerts.json`) into the pipeline. |
-| `eval_results.json` | Created by `--eval`: per-alert verdicts and the accuracy summary. |
-| `eval_raw_responses.jsonl` | Created by `--eval`: every raw model response (text, `stop_reason`, token usage), for audit. |
+| `eval_results.<model>.json` | Created by `--eval`: per-alert verdicts and the accuracy summary (with `--repeat`, stability). |
+| `eval_raw_responses.<model>.jsonl` | Created by `--eval`: every raw model response (text, `stop_reason`, token usage), for audit. |
 | `remediation.py`, `remediation_prompt.txt` | Playbook selection and template-generated remediation proposals for approved cases (never executed). |
 | `casos_ad.db` | Created on run: case files (`casos`), the human decision log (`decisiones`) and remediation proposals (`remediaciones`). |
 

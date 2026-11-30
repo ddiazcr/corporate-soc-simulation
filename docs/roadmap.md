@@ -51,7 +51,7 @@ model (emphasize reasoning quality)? Trade-off: cost/latency vs. depth of justif
 
 ---
 
-## Item 5 — Model comparison on the labeled benchmark (first run done)
+## Item 5 — Model comparison on the labeled benchmark (done: default switched to Haiku 5.5)
 
 **Goal:** run the same 10-alert benchmark with other models and compare
 accuracy, false positives/negatives, injection handling, latency and cost
@@ -114,6 +114,9 @@ live-case set Haiku 4.5 has 2 (it repeats the `decoy_verified` overclaim), the
 (Haiku 4.5), $0.00095 (Haiku 5.5), $0.0118 (Sonnet 5.5). Evidence:
 [`docs/evidence/benchmark-2026-11-24-prompt-v2/`](evidence/benchmark-2026-11-24-prompt-v2/).
 Open decision: a controlled trial of Haiku 5.5 as the live model (separate change).
+**Decided 2026-11-30:** default switched to `claude-haiku-5-5`, with a revision
+condition fixed before the switch (rollback via `AI_MODEL`, no code change):
+[`ai_triage/README.md`](../ai_triage/README.md#default-model-and-its-revision-condition).
 
 **Controlled live trial of Haiku 5.5 (next).** The feed records the model per
 case and per notification (`modelo` column, `Modelo:` line), default
