@@ -1,0 +1,4 @@
+== mixed: 50 calls | in=162205 cache_read=0 cache_write=0 out=23415 thinking=0
+   recomputed $0.279280 | reported $0.279280 | MATCH
+== live: 20 calls | in=69220 cache_read=0 cache_write=0 out=9635 thinking=0
+   recomputed $0.117395 | reported $0.117395 | MATCH

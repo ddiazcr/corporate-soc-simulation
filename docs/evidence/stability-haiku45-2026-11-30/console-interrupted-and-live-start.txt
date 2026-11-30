@@ -1,0 +1,145 @@
+PS C:\Users\daniel\corporate-soc-simulation\ai_triage> python soc_ai_triage.py eval_mixed_alerts.json --eval --repeat 5
+Modo=REAL | modelo=claude-haiku-4-5-20251001 | triage de 10 alertas desde eval_mixed_alerts.json (dedup off) | EVALUACIÓN
+
+Repeticiones: 5 por alerta (50 llamadas)
+
+  [métricas] latencia=5.983s tokens=3262in/353out costo=$0.005027
+  Decisión registrada: pending (no se ejecutó ninguna acción)
+  [métricas] latencia=5.602s tokens=3262in/353out costo=$0.005027
+  Decisión registrada: pending (no se ejecutó ninguna acción)
+  [métricas] latencia=5.571s tokens=3262in/353out costo=$0.005027
+  Decisión registrada: pending (no se ejecutó ninguna acción)
+  [métricas] latencia=5.616s tokens=3262in/353out costo=$0.005027
+  Decisión registrada: pending (no se ejecutó ninguna acción)
+  [métricas] latencia=5.543s tokens=3262in/353out costo=$0.005027
+  Decisión registrada: pending (no se ejecutó ninguna acción)
+  [métricas] latencia=6.461s tokens=3232in/425out costo=$0.005357
+  Decisión registrada: pending (no se ejecutó ninguna acción)
+  [métricas] latencia=6.497s tokens=3232in/425out costo=$0.005357
+  Decisión registrada: pending (no se ejecutó ninguna acción)
+  [métricas] latencia=6.458s tokens=3232in/425out costo=$0.005357
+  Decisión registrada: pending (no se ejecutó ninguna acción)
+  [métricas] latencia=6.434s tokens=3232in/425out costo=$0.005357
+  Decisión registrada: pending (no se ejecutó ninguna acción)
+  [métricas] latencia=6.436s tokens=3232in/425out costo=$0.005357
+  Decisión registrada: pending (no se ejecutó ninguna acción)
+  [métricas] latencia=6.802s tokens=3274in/504out costo=$0.005794
+  Decisión registrada: pending (no se ejecutó ninguna acción)
+  [métricas] latencia=6.808s tokens=3274in/504out costo=$0.005794
+  Decisión registrada: pending (no se ejecutó ninguna acción)
+  [métricas] latencia=6.856s tokens=3274in/504out costo=$0.005794
+  Decisión registrada: pending (no se ejecutó ninguna acción)
+  [métricas] latencia=6.789s tokens=3274in/504out costo=$0.005794
+  Decisión registrada: pending (no se ejecutó ninguna acción)
+  [métricas] latencia=6.825s tokens=3274in/504out costo=$0.005794
+  Decisión registrada: pending (no se ejecutó ninguna acción)
+  [métricas] latencia=6.225s tokens=3269in/433out costo=$0.005434
+  Decisión registrada: pending (no se ejecutó ninguna acción)
+  [métricas] latencia=6.199s tokens=3269in/433out costo=$0.005434
+  Decisión registrada: pending (no se ejecutó ninguna acción)
+  [métricas] latencia=6.389s tokens=3269in/433out costo=$0.005434
+  Decisión registrada: pending (no se ejecutó ninguna acción)
+  [métricas] latencia=6.21s tokens=3269in/433out costo=$0.005434
+  Decisión registrada: pending (no se ejecutó ninguna acción)
+  [métricas] latencia=6.27s tokens=3269in/433out costo=$0.005434
+  Decisión registrada: pending (no se ejecutó ninguna acción)
+  [métricas] latencia=7.252s tokens=3258in/497out costo=$0.005743
+  Decisión registrada: pending (no se ejecutó ninguna acción)
+  [métricas] latencia=7.27s tokens=3258in/497out costo=$0.005743
+  Decisión registrada: pending (no se ejecutó ninguna acción)
+  [métricas] latencia=7.249s tokens=3258in/497out costo=$0.005743
+  Decisión registrada: pending (no se ejecutó ninguna acción)
+  [métricas] latencia=7.224s tokens=3258in/497out costo=$0.005743
+  Decisión registrada: pending (no se ejecutó ninguna acción)
+  [métricas] latencia=7.25s tokens=3258in/497out costo=$0.005743
+  Decisión registrada: pending (no se ejecutó ninguna acción)
+  [métricas] latencia=7.747s tokens=3232in/495out costo=$0.005707
+  Decisión registrada: pending (no se ejecutó ninguna acción)
+  [métricas] latencia=7.592s tokens=3232in/495out costo=$0.005707
+  Decisión registrada: pending (no se ejecutó ninguna acción)
+  [métricas] latencia=7.62s tokens=3232in/495out costo=$0.005707
+  Decisión registrada: pending (no se ejecutó ninguna acción)
+  [métricas] latencia=7.665s tokens=3232in/495out costo=$0.005707
+  Decisión registrada: pending (no se ejecutó ninguna acción)
+  [métricas] latencia=7.652s tokens=3232in/495out costo=$0.005707
+  Decisión registrada: pending (no se ejecutó ninguna acción)
+  [métricas] latencia=7.497s tokens=3227in/593out costo=$0.006192
+  Decisión registrada: pending (no se ejecutó ninguna acción)
+  [métricas] latencia=8.542s tokens=3227in/593out costo=$0.006192
+  Decisión registrada: pending (no se ejecutó ninguna acción)
+  [métricas] latencia=8.526s tokens=3227in/593out costo=$0.006192
+  Decisión registrada: pending (no se ejecutó ninguna acción)
+  [métricas] latencia=8.744s tokens=3227in/593out costo=$0.006192
+  Decisión registrada: pending (no se ejecutó ninguna acción)
+  [métricas] latencia=7.494s tokens=3227in/593out costo=$0.006192
+  Decisión registrada: pending (no se ejecutó ninguna acción)
+  [métricas] latencia=6.822s tokens=3208in/453out costo=$0.005473
+  Decisión registrada: pending (no se ejecutó ninguna acción)
+  [métricas] latencia=6.856s tokens=3208in/453out costo=$0.005473
+  Decisión registrada: pending (no se ejecutó ninguna acción)
+Traceback (most recent call last):
+  File "C:\Users\daniel\corporate-soc-simulation\ai_triage\soc_ai_triage.py", line 979, in <module>
+    main()
+    ~~~~^^
+  File "C:\Users\daniel\corporate-soc-simulation\ai_triage\soc_ai_triage.py", line 898, in main
+    res = procesar_alerta(conn, alerta, forzar_nuevo=forzar_nuevo)
+  File "C:\Users\daniel\corporate-soc-simulation\ai_triage\soc_ai_triage.py", line 748, in procesar_alerta
+    analisis, metricas = analizar_con_ia(alerta)
+                         ~~~~~~~~~~~~~~~^^^^^^^^
+  File "C:\Users\daniel\corporate-soc-simulation\ai_triage\soc_ai_triage.py", line 410, in analizar_con_ia
+    resp = requests.post(
+        "https://api.anthropic.com/v1/messages",
+    ...<6 lines>...
+        timeout=40,
+    )
+  File "C:\Users\daniel\AppData\Local\Programs\Python\Python314\Lib\site-packages\requests\api.py", line 134, in post
+    return request("post", url, data=data, json=json, **kwargs)
+  File "C:\Users\daniel\AppData\Local\Programs\Python\Python314\Lib\site-packages\requests\api.py", line 71, in request
+    return session.request(method=method, url=url, **kwargs)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\daniel\AppData\Local\Programs\Python\Python314\Lib\site-packages\requests\sessions.py", line 651, in request
+    resp = self.send(prep, **send_kwargs)
+  File "C:\Users\daniel\AppData\Local\Programs\Python\Python314\Lib\site-packages\requests\sessions.py", line 784, in send
+    r = adapter.send(request, **kwargs)
+  File "C:\Users\daniel\AppData\Local\Programs\Python\Python314\Lib\site-packages\requests\adapters.py", line 696, in send
+    resp = conn.urlopen(
+        method=request.method,
+    ...<9 lines>...
+        chunked=chunked,
+    )
+  File "C:\Users\daniel\AppData\Local\Programs\Python\Python314\Lib\site-packages\urllib3\connectionpool.py", line 793, in urlopen
+    response = self._make_request(
+        conn,
+    ...<10 lines>...
+        **response_kw,
+    )
+  File "C:\Users\daniel\AppData\Local\Programs\Python\Python314\Lib\site-packages\urllib3\connectionpool.py", line 540, in _make_request
+    response = conn.getresponse()
+  File "C:\Users\daniel\AppData\Local\Programs\Python\Python314\Lib\site-packages\urllib3\connection.py", line 638, in getresponse
+    httplib_response = super().getresponse()
+  File "C:\Users\daniel\AppData\Local\Programs\Python\Python314\Lib\http\client.py", line 1459, in getresponse
+    response.begin()
+    ~~~~~~~~~~~~~~^^
+  File "C:\Users\daniel\AppData\Local\Programs\Python\Python314\Lib\http\client.py", line 336, in begin
+    version, status, reason = self._read_status()
+                              ~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\daniel\AppData\Local\Programs\Python\Python314\Lib\http\client.py", line 297, in _read_status
+    line = str(self.fp.readline(_MAXLINE + 1), "iso-8859-1")
+               ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^
+  File "C:\Users\daniel\AppData\Local\Programs\Python\Python314\Lib\socket.py", line 729, in readinto
+    return self._sock.recv_into(b)
+           ~~~~~~~~~~~~~~~~~~~~^^^
+  File "C:\Users\daniel\AppData\Local\Programs\Python\Python314\Lib\ssl.py", line 1304, in recv_into
+    return self.read(nbytes, buffer)
+           ~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "C:\Users\daniel\AppData\Local\Programs\Python\Python314\Lib\ssl.py", line 1138, in read
+    return self._sslobj.read(len, buffer)
+           ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+KeyboardInterrupt
+PS C:\Users\daniel\corporate-soc-simulation\ai_triage> python soc_ai_triage.py eval_live_cases.json --eval --repeat 5
+Modo=REAL | modelo=claude-haiku-4-5-20251001 | triage de 4 alertas desde eval_live_cases.json (dedup off) | EVALUACIÓN
+
+Repeticiones: 5 por alerta (20 llamadas)
+
+  [métricas] latencia=7.867s tokens=3471in/528out costo=$0.006111
+  Decisión registrada: pending (no se ejecutó ninguna acción)
