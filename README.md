@@ -386,7 +386,7 @@ Deliverables:
 - [x] Prompt-injection test cases using malicious values in log fields — both flagged, kept at critical
 - [x] Latency and cost per alert (~4 s, ~$0.003 with Claude Haiku 4.5; measured run of 2026-10-26)
 - [x] Accuracy on a labeled benchmark with benign look-alikes: 10/10, 0 false positives, 0 false negatives, injections 2/2; re-run with the current prompt on 2026-11-10, final decision and model alone both 10/10, every raw response kept ([details](ai_triage/README.md), [evidence](docs/evidence/benchmark-2026-11-10/))
-- [ ] AI-assisted playbook selection with template-generated remediation scripts for human review, never executed by the pipeline — implemented and tested offline; REAL-mode selection run with two models on the live cases (both match the deterministic baseline 4/4) ([details](ai_triage/README.md#remediation-proposals-for-human-review)); a `-WhatIf` preview on DC01 pending
+- [x] AI-assisted playbook selection with template-generated remediation scripts for human review, never executed by the pipeline: tested offline; REAL-mode selection with two models on the live cases (both match the deterministic baseline 4/4); previews (`-WhatIf`) on DC01 change nothing and pass their checks. A run with `-Apply` was not done ([details](ai_triage/README.md#remediation-proposals-for-human-review))
 
 ---
 

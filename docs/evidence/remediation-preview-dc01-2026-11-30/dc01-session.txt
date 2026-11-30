@@ -1,0 +1,31 @@
+# DC01 PowerShell (elevated), 2026-11-30. Lines 1-6 of the session wrote the two scripts from base64 of
+# docs/evidence/remediation-real-2026-11-30/scripts-claude-haiku-5-5/ (omitted here: they are those files) and
+# compared SHA-256 with the recorded values. Output from there on, unedited:
+
+a1b2c3d4e5f60001-00000001-a1-R1.ps1  81b11ae95aa5977c3bf75f460b2cfb3be9dcaccee7d1e2bb12275113d40b396d  MATCH
+a1b2c3d4e5f60001-00000004-a1-R3.ps1  a01ccee5fdc5c07086ac8b0e707ae4285a6e9edabb63a430a16489c7f967266e  MATCH
+PS C:\Users\Administrator> (Get-Date).ToUniversalTime().ToString('o')
+>> Add-ADGroupMember -Identity 'Domain Admins' -Members crojas -Confirm:$false
+>> (Get-ADGroupMember 'Domain Admins').SamAccountName
+2026-11-30T20:05:34.5053711Z
+Administrator
+crojas
+PS C:\Users\Administrator> Set-Location C:\nimbrek-remediation-preview
+>> .\a1b2c3d4e5f60001-00000004-a1-R3.ps1
+>> "--- membresía después de la vista previa de R3:"; (Get-ADGroupMember 'Domain Admins').SamAccountName
+>> $sid = (Get-ADUser crojas).SID.Value; "SID de crojas: $sid"
+>> .\a1b2c3d4e5f60001-00000001-a1-R1.ps1 -ConfirmSid $sid
+Group: Domain Admins (S-1-5-21-153885558-3855985122-1781076326-512)  Member: crojas (S-1-5-21-153885558-3855985122-1781076326-1107)
+What if: Performing the operation "Set" on target "CN=Domain Admins,CN=Users,DC=lab,DC=local".
+--- membresía después de la vista previa de R3:
+Administrator
+crojas
+SID de crojas: S-1-5-21-153885558-3855985122-1781076326-1107
+Account: crojas  SID: S-1-5-21-153885558-3855985122-1781076326-1107  Enabled: True  PasswordLastSet: 11/15/2026 13:30:31
+What if: Performing the operation "Set-ADAccountPassword" on target "CN=Carlos Rojas,OU=TI,DC=lab,DC=local".
+What if: Performing the operation "Set" on target "CN=Carlos Rojas,OU=TI,DC=lab,DC=local".
+PS C:\nimbrek-remediation-preview> Remove-ADGroupMember -Identity 'Domain Admins' -Members crojas -Confirm:$false
+>> (Get-ADGroupMember 'Domain Admins').SamAccountName
+>> (Get-Date).ToUniversalTime().ToString('o')
+Administrator
+2026-11-30T20:05:54.3420303Z
