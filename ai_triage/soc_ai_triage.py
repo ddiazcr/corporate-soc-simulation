@@ -494,6 +494,11 @@ def solicitar_aprobacion(conn, caso_id, analisis, entrada=input, analista="anali
     )
     conn.commit()
     print(f"  Decisión registrada: {decision} (no se ejecutó ninguna acción)")
+    if decision == "approved":
+        # Approving authorises generating a remediation PROPOSAL only; its
+        # content and any execution are reviewed separately (remediation.py).
+        print(f"  Aprobar autoriza solo generar una propuesta de remediación para revisión "
+              f"(python remediation.py --caso {caso_id}); no aprueba su contenido ni su ejecución.")
     return decision
 
 

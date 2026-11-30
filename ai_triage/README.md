@@ -505,6 +505,61 @@ demonstrating that attacker-controlled log fields cannot turn the assistant
 against the analyst. The content-aware dedup also catches them in simulated
 mode, since they reuse a recent rule/IP pair with altered content.
 
+## Remediation proposals for human review
+
+AI-assisted playbook selection and template-generated scripts for human
+review (`remediation.py`). The pipeline never runs them, and the model never
+writes code or chooses an identity.
+
+**What approval means.** Answering `a` at the triage gate authorises one
+thing: generating a remediation **proposal** for that case. It does not
+approve the proposal's content or its execution; the gate says so, and
+SQLite keeps the case decision (`decisiones`) apart from the proposal's state
+(`remediaciones.estado`: `proposed`, `abstained`, `rejected`, `error`). The
+analyst reviews the generated script and decides separately whether to run it.
+
+```bash
+python3 remediation.py --caso <case id>    # one approved case
+python3 remediation.py --aprobados         # every approved case without a proposal
+```
+
+**Who decides what.**
+
+| Step | Done by | Rule |
+|---|---|---|
+| Which playbook | Model (`remediation_prompt.txt`, schema with an enum) or, in SIMULADO, the fixed baseline | IDs from the catalogue only, or abstain (`sin_propuesta`). The baseline (`100212 → R1`, `100220 → R3`, anything else → none) is recorded next to every proposal for comparison. |
+| Whether it applies | Code | The playbook must match the event (R1/R2: 4769; R3: 4728/4732/4756). |
+| Which identity | Code, bound to the playbook's role | R3: the **member added** and the **group**, by SID, each matched exactly once in the event; never the subject who made the change. R1/R2: the requesting account only as a UPN in `LAB.LOCAL` that matches the event text. A display name (e.g. `Carlos Rojas`) is refused, not mapped to an account. |
+| Protected | Code and template | Refused: built-in Administrator (RID 500), `krbtgt` (502), computer accounts, the decoy and the honeytoken, groups outside {Domain/Schema/Enterprise Admins, Administrators}; `svc_*` accounts need a service-specific procedure, not a generic reset or disable. The generator refuses by SID and, for R3, by the member name in the event (attacker-influenced text, so it can only refuse, never select); every template checks the **resolved** account again before any change: RID, `$` suffix, `svc_*`, the decoy and honeytoken names and the decoy's objectGUID verified on DC01. |
+| Header | Code | Case, rule, event, timestamps and model are printed only if they match strict patterns; otherwise `[omitted: unexpected format]`. The rendered script must contain exactly one comment block, so alert metadata cannot close it and add code. |
+| The script | Template (versioned) | Preview by default: every change carries `-WhatIf:(-not $Apply)`. Before any change it checks the domain (DNS name and domain SID), the identity (SID; R1/R2 require `-ConfirmSid`) and the current state (already disabled, no longer a member → nothing to do). R1 asks for the new password with `Read-Host -AsSecureString` at run time; no password passes through the model, the file or SQLite. |
+
+**Catalogue v1.** R1 reset password and require change · R2 disable account ·
+R3 remove the added member from the privileged group. **R4 (export the related
+Security events) is deferred:** an export needs a time window verified on
+DC01, and the alert carries only the manager's timestamp, which has been days
+off ([lab time sync](../docs/lab-time-sync.md)). It returns when the alert
+carries a DC-side reference (record ID or a verified time).
+
+**Records.** One `remediaciones` row per playbook and attempt: model asked,
+catalogue and template versions, the model's raw proposal, the baseline, the
+validation step, parameters, state, reason for any rejection, path and SHA-256.
+Files are created new (`remediation_out/<case>-a<attempt>-<playbook>.ps1`,
+CRLF, never overwritten); a retry is a new attempt and keeps the earlier files
+and rows. A model failure, or a failure to write a file (disk, permissions, a
+file already there), is recorded as `error`; each artifact's row is committed
+right after its file, so a later failure cannot leave a file without its record.
+
+**Nothing runs.** The module imports no process or shell library; a test walks
+its syntax tree for process, shell and `eval` calls, and another generates
+proposals with every process-launching function replaced by one that fails.
+
+Evidence of the offline replay on the live cases (baseline, no model call):
+[`remediation-offline-2026-11-30`](../docs/evidence/remediation-offline-2026-11-30/).
+Still to run: the model's selection in REAL mode, and a preview (`-WhatIf`) on
+DC01 by the analyst. A preview shows what the script would do; it does not
+show that the real remediation works.
+
 ## Files
 
 | File | Purpose |
@@ -516,7 +571,8 @@ mode, since they reuse a recent rule/IP pair with altered content.
 | `wazuh_feed.py` | Streams real Wazuh alerts (SSH + python3 follower on `alerts.json`) into the pipeline. |
 | `eval_results.json` | Created by `--eval`: per-alert verdicts and the accuracy summary. |
 | `eval_raw_responses.jsonl` | Created by `--eval`: every raw model response (text, `stop_reason`, token usage), for audit. |
-| `casos_ad.db` | Created on run: case files (`casos`) and the human decision log (`decisiones`). |
+| `remediation.py`, `remediation_prompt.txt` | Playbook selection and template-generated remediation proposals for approved cases (never executed). |
+| `casos_ad.db` | Created on run: case files (`casos`), the human decision log (`decisiones`) and remediation proposals (`remediaciones`). |
 
 ## Measured run (2026-10-26, real mode)
 
