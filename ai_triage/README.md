@@ -545,7 +545,16 @@ carries a DC-side reference (record ID or a verified time).
 catalogue and template versions, the model's raw proposal, the baseline, the
 validation step, parameters, state, reason for any rejection, path and SHA-256,
 and the selection call's cost, tokens and latency (also printed by the CLI;
-kept on a failed call too, since it was paid for).
+kept on a failed call too, since it was paid for). There is one call per attempt, and
+its metrics are repeated on every row of that attempt (R1 and R2 proposed
+together are two rows, one call). To total costs, count one row per
+`(caso_id, intento)`, abstentions and errors included; summing all rows
+double-counts, and `SUM(DISTINCT costo_usd)` drops calls that cost the same:
+
+```sql
+SELECT SUM(costo_usd) FROM (SELECT caso_id, intento, MAX(costo_usd) AS costo_usd
+                            FROM remediaciones GROUP BY caso_id, intento);
+```
 Files are created new (`remediation_out/<case>-a<attempt>-<playbook>.ps1`,
 CRLF, never overwritten); a retry is a new attempt and keeps the earlier files
 and rows. A model failure, or a failure to write a file (disk, permissions, a
