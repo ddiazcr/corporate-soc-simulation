@@ -370,15 +370,22 @@ python wazuh_feed.py --ssh wazuhadmin@192.168.56.102
 as the default on 2026-11-30 and was rolled back the same day: its `--repeat 5`
 run met the last clause of the revision condition below (final decision not
 stable on 6 of 10 synthetic alerts; classification and escalation never
-changed). The comparison is re-opened; its next step is the same `--repeat 5`
-measurement for Haiku 4.5. Evidence:
-[`stability-2026-11-30`](../docs/evidence/stability-2026-11-30/).
+changed). The same `--repeat 5` measurement for Haiku 4.5 passed the clause,
+so it stays the default. Evidence:
+[Haiku 5.5](../docs/evidence/stability-2026-11-30/),
+[Haiku 4.5](../docs/evidence/stability-haiku45-2026-11-30/).
 
-| `--repeat 5`, Haiku 5.5 | Synthetic set (10) | Live-case set (4) |
-|---|---|---|
-| Valid model verdicts | 50/50 | 20/20 |
-| Correct classification, every run | 50/50 | 20/20 |
-| Final decision stable | **4/10** | 4/4 |
+| `--repeat 5` | Haiku 4.5 synthetic (10) | Haiku 4.5 live (4) | Haiku 5.5 synthetic (10) | Haiku 5.5 live (4) |
+|---|---|---|---|---|
+| Valid model verdicts | 50/50 | 20/20 | 50/50 | 20/20 |
+| Correct classification, every run | 50/50 | 20/20 | 50/50 | 20/20 |
+| Final decision stable | **10/10** | **4/4** | 4/10 | 4/4 |
+| Cost, all runs | $0.279 | $0.117 | $0.045 | $0.015 |
+
+Stable is not the same as better: Haiku 4.5 keeps more rubric findings in the
+benchmark below. Moving to Haiku 5.5 again would take a new comparison (for
+example with a prompt that fixes the action for low-priority benign alerts),
+with its criteria fixed before its run.
 
 The switch was made on this evidence (all with the revised prompt):
 

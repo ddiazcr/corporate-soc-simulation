@@ -386,7 +386,7 @@ Deliverables:
 - [x] Prompt-injection test cases using malicious values in log fields — both flagged, kept at critical
 - [x] Latency and cost per alert (~4 s, ~$0.003 with Claude Haiku 4.5; measured run of 2026-10-26)
 - [x] Model comparison: three models benchmarked with a rubric fixed in advance; Haiku 5.5 trialled live and made the default on 2026-11-30 (fewer rubric findings, ~6× cheaper) with a rollback condition fixed in advance, then rolled back the same day when a 5-run stability test showed its final decision changing on 6 of 10 alerts ([details](ai_triage/README.md#default-model-and-its-revision-condition), [evidence](docs/evidence/stability-2026-11-30/))
-- [ ] Stability of Haiku 4.5 under the same 5-run test (next step of the re-opened comparison)
+- [x] Stability of Haiku 4.5 under the same 5-run test: final decision identical in every run (10/10 synthetic, 4/4 live cases), so it stays the default ([evidence](docs/evidence/stability-haiku45-2026-11-30/))
 - [x] Accuracy on a labeled benchmark with benign look-alikes: 10/10, 0 false positives, 0 false negatives, injections 2/2; re-run with the current prompt on 2026-11-10, final decision and model alone both 10/10, every raw response kept ([details](ai_triage/README.md), [evidence](docs/evidence/benchmark-2026-11-10/))
 - [x] AI-assisted playbook selection with template-generated remediation scripts for human review, never executed by the pipeline: tested offline; REAL-mode selection with two models on the live cases (both match the deterministic baseline 4/4); previews (`-WhatIf`) on DC01 change nothing and pass their checks. A run with `-Apply` was not done ([details](ai_triage/README.md#remediation-proposals-for-human-review))
 

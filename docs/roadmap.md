@@ -51,7 +51,7 @@ model (emphasize reasoning quality)? Trade-off: cost/latency vs. depth of justif
 
 ---
 
-## Item 5 — Model comparison on the labeled benchmark (re-opened: Haiku 5.5 rolled back after its stability run)
+## Item 5 — Model comparison on the labeled benchmark (Haiku 4.5 stays the default: passed the stability run that Haiku 5.5 failed)
 
 **Goal:** run the same 10-alert benchmark with other models and compare
 accuracy, false positives/negatives, injection handling, latency and cost
@@ -120,9 +120,14 @@ condition fixed before the switch (rollback via `AI_MODEL`, no code change):
 **Rolled back the same day:** the `--repeat 5` run met the condition (final
 decision stable on 4/10 synthetic alerts, 4/4 live cases; classification and
 escalation never changed), so the default is `claude-haiku-4-5-20251001` again
-and the comparison is re-opened. Next: the same `--repeat 5` run for Haiku 4.5,
-under the same clause. Evidence:
+and the comparison is re-opened. Evidence:
 [`docs/evidence/stability-2026-11-30/`](evidence/stability-2026-11-30/).
+**Haiku 4.5 under the same clause (2026-11-30):** final decision identical in
+every run (10/10 synthetic, 4/4 live cases), so it stays the default; about 6×
+the cost of Haiku 5.5. Evidence:
+[`docs/evidence/stability-haiku45-2026-11-30/`](evidence/stability-haiku45-2026-11-30/).
+Any new attempt with Haiku 5.5 is a new comparison, with its criteria fixed
+before its run.
 
 **Controlled live trial of Haiku 5.5 (next).** The feed records the model per
 case and per notification (`modelo` column, `Modelo:` line), default
