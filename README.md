@@ -5,12 +5,34 @@
 ![Active Directory](https://img.shields.io/badge/Active%20Directory-lab.local-0078D6)
 ![Wazuh](https://img.shields.io/badge/SIEM-Wazuh%204.9.2-3BB1C2)
 ![MITRE ATT&CK](https://img.shields.io/badge/MITRE-ATT%26CK-red)
+![AI triage](https://img.shields.io/badge/AI%20triage-Claude%20%2B%20human%20approval-7c3aed)
 
-A corporate Windows domain built from scratch to practice the full SOC cycle — **build, monitor, attack, detect and respond** — against Active Directory, the identity backbone of most organizations and one of the first things an attacker goes after.
+**In plain words:** I built a small company network from scratch, attacked it
+the way real attackers do, and built the alarm system that catches them — then
+added an AI assistant that explains each alarm to a human analyst, who always
+makes the final call.
+
+A corporate Windows domain built to practice the full SOC cycle — **build, monitor, attack, detect, triage and harden** — against Active Directory, the identity backbone of most organizations and one of the first things an attacker goes after.
+
+![Animated flow: attack, domain controller, Wazuh detection, AI triage, analyst decision, case log](docs/img/soc-pipeline-animated.svg)
+
+![Results at a glance: 6 of 6 detections validated, hardening audit 13 of 14, AI benchmark 10 of 10 synthetic alerts, same decision in 5 of 5 repeats](docs/img/results-at-a-glance.svg)
 
 This is the second project in my Blue Team portfolio. It extends my [Home SOC Lab](https://github.com/ddiazcr/home-soc-lab), reusing the same Wazuh SIEM, Kali attacker and AI triage pipeline, and moves the scenario from a single vulnerable Linux host to an enterprise identity environment.
 
-> **Fictional company:** Nimbrek S.A. · **Domain:** `lab.local` · **Environment:** isolated home lab (VirtualBox, Host-Only network)
+> **Fictional company:** Nimbrek S.A. · **Domain:** `lab.local` · **Environment:** isolated home lab (VirtualBox, Host-Only network) · new to the terms? See the [glossary](#-glossary).
+
+---
+
+## 🧭 Start here
+
+| If you are… | Read this first | Time |
+|---|---|---|
+| **A recruiter or hiring manager** | [What this project demonstrates](#-what-this-project-demonstrates) and the two pictures above | 2 min |
+| **A SOC analyst** | [Incident reports](docs/incident-reports.md) · [MITRE mapping](docs/mitre_attack_mapping.md) · [offline investigation](docs/investigations/kerberoast-honeytoken-2026-11-15/) | 15 min |
+| **A detection engineer** | [Wazuh rules](rules/local_rules.xml) · [Sigma rules](sigma/) · [rule-shadowing fix](docs/evidence/engine-test-2026-11-15/) | 15 min |
+| **Interested in the AI part** | [AI triage README](ai_triage/README.md) · [how the default model was chosen](ai_triage/README.md#default-model-and-its-revision-condition) | 20 min |
+| **Checking a claim** | [Evidence index](docs/evidence/) — every number links to raw output | — |
 
 ---
 
@@ -21,11 +43,12 @@ A full SOC cycle on an enterprise identity environment — **build → monitor �
 - **6 Active Directory attack techniques** mapped to MITRE ATT&CK and caught with **custom Wazuh detection rules** — brute force, password spraying, Kerberoasting, domain account discovery, privileged-group change, and an accessibility-feature backdoor. All six are validated end-to-end, with the alert captured in `alerts.json`.
 - **Portable detections** — every AD detection is also written as a vendor-neutral [Sigma rule](sigma/), so the same logic compiles to Splunk, Sentinel, Elastic or QRadar, not just Wazuh.
 - **Honeytoken and decoy detections** — an RC4-only service account and a disabled user with a read SACL — that turn an attacker's own enumeration into a high-confidence, low-noise alert.
-- **AI-assisted triage** — Wazuh alerts sent to Claude with schema-validated JSON output and human approval before any action: **10/10** on a labeled benchmark with benign look-alikes, **0 false positives**, and **2/2 prompt-injection attempts caught**, at ~4 s and ~$0.003 per alert.
+- **AI-assisted triage** — Wazuh alerts sent to Claude with schema-validated JSON output and human approval before any action: **10/10** on a labeled benchmark with benign look-alikes, **0 false positives**, **2/2 prompt-injection attempts caught** on a synthetic set of 10 alerts, at ~6 s and ~$0.006 per alert (Claude Haiku 4.5, [2026-11-24 benchmark](docs/evidence/benchmark-2026-11-24-prompt-v2/)); and the **same decision in 5 of 5 repeated runs** for every alert ([2026-11-30 stability run](docs/evidence/stability-haiku45-2026-11-30/)).
+- **Honest model selection** — a cheaper model was adopted with a rollback rule written *before* the switch, then rolled back the same day when a stability test triggered that rule ([what happened](ai_triage/README.md#default-model-and-its-revision-condition)).
 - **Measured hardening** — a 14-check audit scored the domain, hardening was applied, and the re-measure went **50% → 93%** (7/14 → 13/14). Re-running the attack proved the point: the account now **locks** and the detection **still fires** — hardened without going blind.
 - **Incident-driven** — real failures (a full-disk SIEM, a clock-skew blackout, a domain controller locked out and recovered via WinRE) are written up as blameless postmortems, each turned into a detection or a hardening item.
 
-Jump to: [lab results](#-lab-results) · [MITRE mapping](docs/mitre_attack_mapping.md) · [AI triage](ai_triage/README.md) · [incident reports](docs/incident-reports.md) · [hardening results](#️-phase-5--hardening)
+Jump to: [lab results](#-lab-results) · [MITRE mapping](docs/mitre_attack_mapping.md) · [AI triage](ai_triage/README.md) · [incident reports](docs/incident-reports.md) · [hardening results](#️-phase-5--hardening) · [repository map](#-repository-map)
 
 ---
 
@@ -100,9 +123,15 @@ flowchart LR
             WAZUH["Wazuh Server 4.9.2<br/>Manager · Indexer · Dashboard<br/>+ Suricata<br/>192.168.56.102"]
             KALI["Kali Linux<br/>Attacker<br/>192.168.56.103"]
         end
+        ANALYST["Analyst workstation (the host itself)<br/>wazuh_feed.py + soc_ai_triage.py<br/>approval gate · SQLite case log"]
     end
-    DC01 -- "Wazuh agent (1514/TCP) ✅" --> WAZUH
+    CLAUDE["Claude API<br/>selected alert fields, including the event message;<br/>no continuous event stream"]
+    TG["Telegram<br/>notification"]
     KALI -. "Simulated attacks (Phase 3)" .-> DC01
+    DC01 -- "Wazuh agent (1514/TCP)" --> WAZUH
+    WAZUH -- "new alerts over SSH" --> ANALYST
+    ANALYST <-->|"HTTPS · JSON verdict"| CLAUDE
+    ANALYST -- "verdict (before the human decision)" --> TG
 ```
 
 | Component | Details |
@@ -217,7 +246,7 @@ With the Windows pipeline confirmed end-to-end, the lab moves into Phase 3.
 
 ## 🔧 Troubleshooting: what didn't work the first time
 
-Two real incidents happened while building this lab. I'm documenting them because solving them taught me more than anything that worked on the first try.
+Three real incidents happened while building this lab. I'm documenting them because solving them taught me more than anything that worked on the first try.
 
 ### Incident 1 — The first domain controller couldn't be saved
 
@@ -353,24 +382,26 @@ Deliverables:
 
 ---
 
-## 🤖 Phase 4 — AI-assisted triage (in progress)
+## 🤖 Phase 4 — AI-assisted triage
 
 This phase evolves the [Home SOC Lab AI pipeline](https://github.com/ddiazcr/home-soc-lab/tree/main/AI) into a triage assistant for Active Directory alerts. The design goal is an assistant the analyst controls, not an autonomous responder.
 
 ```
-Wazuh alert (level ≥ 10)
-   → Wazuh custom integration (Python)
-   → Claude API: schema-validated JSON
-        { verdict, confidence, mitre_id, summary, suggested_action }
-   → Telegram/Discord card with [Approve] [False positive]
-   → analyst decision logged; nothing executes without approval
+Wazuh alert (level ≥ 10), read live over SSH (wazuh_feed.py) or from a file
+   → content-aware dedup (SQLite)
+   → Claude API: schema-constrained JSON verdict
+        { prioridad, confianza, mitre_id, accion_sugerida, razonamiento, ... }
+   → tripwire floor: honeytoken / decoy alerts never drop below high
+   → case saved in SQLite, verdict sent to Telegram
+   → analyst approval gate in the console (approve / reject / skip), decision logged
+   → optional remediation proposal for review (remediation.py); the pipeline never executes it
 ```
 
 Design decisions:
 
 | Decision | Why |
 |---|---|
-| **Only alerts go to the model, never raw logs** | The SIEM filters and correlates; the model assists on dozens of alerts a day, not thousands of events per second. Keeps cost and latency realistic. |
+| **Only alerts go to the model, never a continuous event stream** | The SIEM filters and correlates; the model assists on dozens of alerts a day, not thousands of events per second. Keeps cost and latency realistic. |
 | **Structured output validated against a schema** | Free text cannot be measured or automated safely. Invalid JSON is rejected and the alert falls back to normal handling. |
 | **The model suggests, the analyst decides** | Log fields (usernames, command lines) are attacker-controlled, so model output is untrusted input. Containment of a domain controller would break authentication for the whole company and is never automated. |
 | **Prompt-injection defenses** | Alert data is passed as delimited data, never as instructions; the allowed `suggested_action` values are a fixed list; the model has no credentials and no tools that change the environment. |
@@ -384,7 +415,7 @@ Deliverables:
 - [x] JSON schema for the triage verdict, with validation and fallback
 - [x] Human-approval gate with decision log + Telegram notification
 - [x] Prompt-injection test cases using malicious values in log fields — both flagged, kept at critical
-- [x] Latency and cost per alert (~4 s, ~$0.003 with Claude Haiku 4.5; measured run of 2026-10-26)
+- [x] Latency and cost per alert, measured on every run (first run, 2026-10-26: ~4 s, ~$0.003; current prompt, 2026-11-24 benchmark: 5.9 s, $0.0056 with Claude Haiku 4.5)
 - [x] Model comparison: three models benchmarked with a rubric fixed in advance; Haiku 5.5 trialled live and made the default on 2026-11-30 (fewer rubric findings, ~6× cheaper) with a rollback condition fixed in advance, then rolled back the same day when a 5-run stability test showed its final decision changing on 6 of 10 alerts ([details](ai_triage/README.md#default-model-and-its-revision-condition), [evidence](docs/evidence/stability-2026-11-30/))
 - [x] Stability of Haiku 4.5 under the same 5-run test: final decision identical in every run (10/10 synthetic, 4/4 live cases), so it stays the default ([evidence](docs/evidence/stability-haiku45-2026-11-30/))
 - [x] Accuracy on a labeled benchmark with benign look-alikes: 10/10, 0 false positives, 0 false negatives, injections 2/2; re-run with the current prompt on 2026-11-10, final decision and model alone both 10/10, every raw response kept ([details](ai_triage/README.md), [evidence](docs/evidence/benchmark-2026-11-10/))
@@ -449,6 +480,42 @@ changed — including what the detections stop seeing.
 3. `Invoke-ADAudit.ps1 -Label after`, then repeat the attacks.
 
 Design exception: the honeytoken `svc_sql_backup` keeps RC4 on purpose — it is the bait that makes Kerberoasting visible.
+
+---
+
+## 📁 Repository map
+
+| Path | What is inside |
+|---|---|
+| [`rules/`](rules/) | Custom Wazuh rules (`local_rules.xml`), their tests, and the rule-shadowing checker |
+| [`sigma/`](sigma/) | The same detections as vendor-neutral Sigma rules |
+| [`scripts/`](scripts/) | PowerShell and Bash used to build, attack, audit and harden the lab (audit policy, honeytoken, decoy, hardening, clock) |
+| [`ai_triage/`](ai_triage/) | The AI triage pipeline: live feed, triage, approval gate, remediation proposals, benchmark sets and 171 tests |
+| [`docs/incident-reports.md`](docs/incident-reports.md) | Analyst-style report per attack and per lab incident |
+| [`docs/mitre_attack_mapping.md`](docs/mitre_attack_mapping.md) | Technique-by-technique detection logic and evidence |
+| [`docs/investigations/`](docs/investigations/) | Offline forensic investigation of a live alert |
+| [`docs/evidence/`](docs/evidence/) | Raw evidence behind every claim, with an index |
+| [`docs/roadmap.md`](docs/roadmap.md) | What was planned, decided and measured, item by item |
+| [`docs/lab-time-sync.md`](docs/lab-time-sync.md) | Why the lab clocks matter and how they were corrected |
+
+---
+
+## 📖 Glossary
+
+| Term | In plain words |
+|---|---|
+| **SOC** | Security Operations Center: the team that watches a company's systems and responds to attacks |
+| **SIEM** (Wazuh here) | The system that collects logs from every machine and raises an alert when a rule matches |
+| **Active Directory / domain controller** | The company's login and permission system; the domain controller (DC01) is the server that runs it |
+| **MITRE ATT&CK** | A public catalogue of attacker techniques, each with an ID such as T1558.003 |
+| **Brute force / password spraying** | Guessing one account's password many times / trying one common password on many accounts |
+| **Kerberoasting** | Requesting a service ticket to crack the service account's password offline |
+| **Honeytoken / decoy** | A fake account nobody should ever use; any touch on it is a high-confidence alarm |
+| **Sigma** | A standard format to write a detection once and convert it to any SIEM |
+| **Triage** | Deciding how urgent an alert is and what to do next |
+| **Prompt injection** | Text planted in a log that tries to give the AI orders; here it is detected and raises the priority |
+| **Tripwire floor** | A fixed rule: alerts from the honeytoken or decoy are always at least *high*, whatever the AI says |
+| **Hardening** | Changing settings so the same attack fails, then measuring that it does |
 
 ---
 
