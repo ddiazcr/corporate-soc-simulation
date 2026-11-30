@@ -58,15 +58,15 @@ class PreciosTests(unittest.TestCase):
 
 
 class SeleccionTests(unittest.TestCase):
-    def test_default_is_haiku_55_and_its_files_are_named_after_it(self):
+    def test_default_is_haiku_45_after_the_rollback_and_its_files_are_named_after_it(self):
         self.assertEqual(importar_con({}),
-                         ["claude-haiku-5-5", "eval_raw_responses.claude-haiku-5-5.jsonl",
-                          "eval_results.claude-haiku-5-5.json"])
-
-    def test_haiku_45_is_still_selectable_with_its_own_files(self):
-        self.assertEqual(importar_con({"AI_MODEL": "claude-haiku-4-5-20251001"}),
                          ["claude-haiku-4-5-20251001", "eval_raw_responses.claude-haiku-4-5-20251001.jsonl",
                           "eval_results.claude-haiku-4-5-20251001.json"])
+
+    def test_haiku_55_is_still_selectable_with_its_own_files(self):
+        self.assertEqual(importar_con({"AI_MODEL": "claude-haiku-5-5"}),
+                         ["claude-haiku-5-5", "eval_raw_responses.claude-haiku-5-5.jsonl",
+                          "eval_results.claude-haiku-5-5.json"])
 
     def test_other_model_writes_its_own_eval_files(self):
         self.assertEqual(importar_con({"AI_MODEL": "claude-sonnet-5-5"}),
