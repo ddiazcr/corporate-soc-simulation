@@ -63,7 +63,7 @@ class Base(unittest.TestCase):
         return caso_id
 
     def modelo(self, propuesta, texto=None):
-        rem.pedir_seleccion = lambda a, an: (texto or json.dumps(propuesta), propuesta, 0.0)
+        rem.pedir_seleccion = lambda a, an: (texto or json.dumps(propuesta), propuesta, {})
 
     def filas(self, caso_id):
         return self.conn.execute("SELECT intento, playbook, estado, motivo, ruta, sha256, parametros, "
@@ -270,7 +270,7 @@ class ModelOutputTests(Base):
         os.environ["ANTHROPIC_API_KEY"] = "sk-test"
         t.MODE = "REAL"
         try:
-            texto, p, costo = self.orig[2](A_100220, None)
+            texto, p, metricas = self.orig[2](A_100220, None)
         finally:
             os.environ.pop("ANTHROPIC_API_KEY", None)
             if orig is None:
@@ -281,7 +281,9 @@ class ModelOutputTests(Base):
         self.assertEqual(enviado["output_config"]["format"]["schema"], rem.SCHEMA_PROPUESTA)
         self.assertEqual(enviado["messages"][-1]["role"], "user")
         self.assertIn("untrusted data", enviado["system"])
-        self.assertAlmostEqual(costo, 900 * 1e-6 + 60 * 5e-6, places=6)  # Haiku 4.5 list prices
+        self.assertAlmostEqual(metricas["costo_usd"], 900 * 1e-6 + 60 * 5e-6, places=6)  # Haiku 4.5 list prices
+        self.assertEqual((metricas["tokens_in"], metricas["tokens_out"]), (900, 60))
+        self.assertGreaterEqual(metricas["latencia_s"], 0)
 
 
 class HeaderTests(Base):
@@ -372,6 +374,70 @@ class WriteFailureTests(Base):
         (estado, _, motivo), = rem.proponer(self.conn, caso_id)
         self.assertEqual(estado, "error")
         self.assertEqual(leer(ruta), "analyst notes")
+
+
+class MetricsTests(Base):
+    M = {"costo_usd": 0.0012, "tokens_in": 900, "tokens_out": 60, "latencia_s": 1.234}
+
+    def test_metrics_are_stored_on_every_row_of_the_attempt(self):
+        rem.pedir_seleccion = lambda a, an: (json.dumps(self.P), self.P, dict(self.M))
+        caso_id = self.caso(A_100212)
+        rem.proponer(self.conn, caso_id)
+        filas = self.conn.execute("SELECT playbook, costo_usd, tokens_in, tokens_out, latencia_s "
+                                  "FROM remediaciones WHERE caso_id=?", (caso_id,)).fetchall()
+        self.assertEqual(filas, [("R1", 0.0012, 900, 60, 1.234), ("R2", 0.0012, 900, 60, 1.234)])
+
+    P = {"sin_propuesta": False, "playbooks": ["R1", "R2"], "razon": "x"}
+
+    def test_a_paid_call_without_usable_output_keeps_its_metrics(self):
+        def corta(a, an):
+            e = rem.Rechazo("model stop_reason='max_tokens'")
+            e.metricas = dict(self.M)
+            raise e
+        rem.pedir_seleccion = corta
+        caso_id = self.caso(A_100220)
+        rem.proponer(self.conn, caso_id)
+        self.assertEqual(self.conn.execute("SELECT estado, costo_usd, tokens_out FROM remediaciones "
+                                           "WHERE caso_id=?", (caso_id,)).fetchone(), ("error", 0.0012, 60))
+
+    def test_older_table_gets_the_metric_columns(self):
+        self.conn.execute("DROP TABLE IF EXISTS remediaciones")
+        self.conn.execute("CREATE TABLE remediaciones (id INTEGER PRIMARY KEY AUTOINCREMENT, caso_id TEXT, "
+                          "intento INTEGER, momento TEXT, modelo_solicitado TEXT, catalogo_version TEXT, "
+                          "plantilla_version TEXT, propuesta_original TEXT, linea_base TEXT, validacion TEXT, "
+                          "playbook TEXT, parametros TEXT, estado TEXT, motivo TEXT, ruta TEXT, sha256 TEXT)")
+        self.conn.execute("INSERT INTO remediaciones (caso_id, estado) VALUES ('viejo', 'proposed')")
+        rem.init_tabla(self.conn)
+        rem.proponer(self.conn, self.caso(A_100220))
+        self.assertEqual(self.conn.execute("SELECT costo_usd FROM remediaciones WHERE caso_id='viejo'").fetchone(),
+                         (None,))
+        rem.init_tabla(self.conn)  # idempotent
+
+    def test_real_mode_non_json_output_is_an_error_with_metrics(self):
+        class Resp:
+            def raise_for_status(self):
+                pass
+
+            def json(self):
+                return {"content": [{"type": "text", "text": "not json"}], "stop_reason": "end_turn",
+                        "usage": {"input_tokens": 10, "output_tokens": 5}}
+        orig = sys.modules.get("requests")
+        sys.modules["requests"] = types.SimpleNamespace(post=lambda url, **k: Resp())
+        os.environ["ANTHROPIC_API_KEY"] = "sk-test"
+        t.MODE = "REAL"
+        try:
+            caso_id = self.caso(A_100220)
+            rem.pedir_seleccion = self.orig[2]
+            (estado, _, _), = rem.proponer(self.conn, caso_id)
+        finally:
+            os.environ.pop("ANTHROPIC_API_KEY", None)
+            if orig is None:
+                sys.modules.pop("requests", None)
+            else:
+                sys.modules["requests"] = orig
+        self.assertEqual(estado, "error")
+        self.assertEqual(self.conn.execute("SELECT tokens_in, tokens_out FROM remediaciones WHERE caso_id=?",
+                                           (caso_id,)).fetchone(), (10, 5))
 
 
 class ArtifactTests(Base):
