@@ -385,6 +385,7 @@ Deliverables:
 - [x] Human-approval gate with decision log + Telegram notification
 - [x] Prompt-injection test cases using malicious values in log fields — both flagged, kept at critical
 - [x] Latency and cost per alert (~4 s, ~$0.003 with Claude Haiku 4.5; measured run of 2026-10-26)
+- [x] Model comparison and default model: three models benchmarked with a rubric fixed in advance, Haiku 5.5 trialled live and made the default on 2026-11-30 (fewer rubric findings, ~6× cheaper), with a rollback condition ([details](ai_triage/README.md#default-model-and-its-revision-condition))
 - [x] Accuracy on a labeled benchmark with benign look-alikes: 10/10, 0 false positives, 0 false negatives, injections 2/2; re-run with the current prompt on 2026-11-10, final decision and model alone both 10/10, every raw response kept ([details](ai_triage/README.md), [evidence](docs/evidence/benchmark-2026-11-10/))
 - [x] AI-assisted playbook selection with template-generated remediation scripts for human review, never executed by the pipeline: tested offline; REAL-mode selection with two models on the live cases (both match the deterministic baseline 4/4); previews (`-WhatIf`) on DC01 change nothing and pass their checks. A run with `-Apply` was not done ([details](ai_triage/README.md#remediation-proposals-for-human-review))
 

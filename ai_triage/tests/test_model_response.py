@@ -233,7 +233,7 @@ class AuditWriteFailureTests(unittest.TestCase):
                     t.main()
             finally:
                 sys.argv = orig_argv
-            existe = os.path.exists(os.path.join(s.tmp.name, "eval_results.json"))
+            existe = os.path.exists(os.path.join(s.tmp.name, t.EVAL_RESULTS))
         self.assertEqual(cm.exception.code, t.EXIT_AUDITORIA)
         self.assertFalse(existe)
 
