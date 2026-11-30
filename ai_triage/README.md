@@ -543,7 +543,9 @@ carries a DC-side reference (record ID or a verified time).
 
 **Records.** One `remediaciones` row per playbook and attempt: model asked,
 catalogue and template versions, the model's raw proposal, the baseline, the
-validation step, parameters, state, reason for any rejection, path and SHA-256.
+validation step, parameters, state, reason for any rejection, path and SHA-256,
+and the selection call's cost, tokens and latency (also printed by the CLI;
+kept on a failed call too, since it was paid for).
 Files are created new (`remediation_out/<case>-a<attempt>-<playbook>.ps1`,
 CRLF, never overwritten); a retry is a new attempt and keeps the earlier files
 and rows. A model failure, or a failure to write a file (disk, permissions, a
@@ -561,7 +563,16 @@ what the baseline chooses, 4/4, so on these cases the model adds a written
 justification, not a different selection; one rubric finding for Haiku 4.5
 ("external IP" for a lab address), none for Haiku 5.5 —
 [`remediation-real-2026-11-30`](../docs/evidence/remediation-real-2026-11-30/).
-Still to run: a preview (`-WhatIf`) on DC01 by the analyst. A preview shows what the script would do; it does not
+Still to run: a preview (`-WhatIf`) on DC01 by the analyst.
+
+**Measuring the model's added value (next).** The live cases cannot separate
+the model from the baseline: the right answer there is the fixed map. A
+versioned set where it is not is needed, for example a 4769 from a service
+account or a group add covered by an approved change. That approval must come
+from **trusted context** (a change record the pipeline reads, not a claim
+inside the alert, which is attacker-controllable). The comparison must run the
+baseline through the same deterministic validations as the model's choice,
+so it compares final outcomes, not raw selections. A preview shows what the script would do; it does not
 show that the real remediation works.
 
 ## Files

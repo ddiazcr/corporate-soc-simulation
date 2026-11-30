@@ -30,6 +30,7 @@ import json
 import os
 import re
 import sys
+import time
 from datetime import datetime, timezone
 
 import soc_ai_triage as t
@@ -295,11 +296,12 @@ def validar_propuesta(p):
 
 
 def pedir_seleccion(alerta, analisis):
-    """Ask the model which playbooks apply. Returns (raw text, proposal, cost)."""
+    """Ask the model which playbooks apply. Returns (raw text, proposal, metrics);
+    metrics: cost in USD, input/output tokens, latency of the call in seconds."""
     if t.MODE != "REAL":
         pbs = LINEA_BASE.get(str(alerta.get("rule_id")), [])
         p = {"sin_propuesta": not pbs, "playbooks": pbs, "razon": "[SIMULADO] deterministic baseline"}
-        return json.dumps(p), p, 0.0
+        return json.dumps(p), p, {"costo_usd": 0.0, "tokens_in": 0, "tokens_out": 0, "latencia_s": 0.0}
     import requests
     datos = {"alert": alerta, "triage_verdict": {k: analisis.get(k) for k in
              ("resumen", "prioridad", "accion_sugerida", "mitre_id")} if analisis else None}
@@ -312,20 +314,31 @@ def pedir_seleccion(alerta, analisis):
     }
     if "temperature" in t.PERFIL:
         cuerpo["temperature"] = t.PERFIL["temperature"]
+    inicio = time.monotonic()
     r = requests.post("https://api.anthropic.com/v1/messages", timeout=60, json=cuerpo,
                       headers={"x-api-key": os.environ["ANTHROPIC_API_KEY"],
                                "anthropic-version": "2023-06-01", "content-type": "application/json"})
     r.raise_for_status()
     data = r.json()
+    latencia = round(time.monotonic() - inicio, 3)
     texto = "".join(b.get("text", "") for b in data.get("content", []) if b.get("type") == "text")
     u = data.get("usage", {})
     ti, to = u.get("input_tokens", 0), u.get("output_tokens", 0)
     cr, cw = u.get("cache_read_input_tokens", 0) or 0, u.get("cache_creation_input_tokens", 0) or 0
     p_in, p_out, m_lect, m_escr = t.precios_de(t.MODEL, ti + cr + cw)  # per-token prices
     costo = round(ti * p_in + to * p_out + cr * p_in * m_lect + cw * p_in * m_escr, 6)
+    metricas = {"costo_usd": costo, "tokens_in": ti, "tokens_out": to, "latencia_s": latencia}
     if data.get("stop_reason") != "end_turn":
-        raise Rechazo(f"model stop_reason={data.get('stop_reason')!r}")
-    return texto, json.loads(texto), costo
+        e = Rechazo(f"model stop_reason={data.get('stop_reason')!r}")
+        e.metricas = metricas  # a paid call that produced nothing usable is still recorded
+        raise e
+    try:
+        propuesta = json.loads(texto)
+    except ValueError as e:
+        err = Rechazo(f"model output is not JSON: {e}")
+        err.metricas = metricas
+        raise err
+    return texto, propuesta, metricas
 
 
 # --------------------------------------------------------------------------- #
@@ -340,9 +353,16 @@ def init_tabla(conn):
             propuesta_original TEXT, linea_base TEXT, validacion TEXT,
             playbook TEXT, parametros TEXT,
             estado TEXT,     -- proposed | abstained | rejected | error
-            motivo TEXT, ruta TEXT, sha256 TEXT
+            motivo TEXT, ruta TEXT, sha256 TEXT,
+            costo_usd REAL, tokens_in INTEGER, tokens_out INTEGER, latencia_s REAL
         )
     """)
+    # Tables created before the metric columns get them; earlier rows stay NULL.
+    existentes = {f[1] for f in conn.execute("PRAGMA table_info(remediaciones)")}
+    for col, tipo in (("costo_usd", "REAL"), ("tokens_in", "INTEGER"), ("tokens_out", "INTEGER"),
+                      ("latencia_s", "REAL")):
+        if col not in existentes:
+            conn.execute(f"ALTER TABLE remediaciones ADD COLUMN {col} {tipo}")
     conn.commit()
 
 
@@ -366,13 +386,16 @@ def escribir(ruta, texto):
 
 
 def _fila(conn, **c):
+    # The call's metrics go on every row of the attempt (one call per attempt).
+    m = c.get("metricas") or {}
     conn.execute(
         "INSERT INTO remediaciones (caso_id, intento, momento, modelo_solicitado, catalogo_version, "
         "plantilla_version, propuesta_original, linea_base, validacion, playbook, parametros, estado, motivo, "
-        "ruta, sha256) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "ruta, sha256, costo_usd, tokens_in, tokens_out, latencia_s) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (c["caso_id"], c["intento"], c["momento"], c["modelo"], CATALOGO_VERSION, c.get("plantilla_version"),
          c.get("propuesta"), c.get("linea_base"), c.get("validacion"), c.get("playbook"),
-         c.get("parametros"), c["estado"], c.get("motivo"), c.get("ruta"), c.get("sha256")))
+         c.get("parametros"), c["estado"], c.get("motivo"), c.get("ruta"), c.get("sha256"),
+         m.get("costo_usd"), m.get("tokens_in"), m.get("tokens_out"), m.get("latencia_s")))
 
 
 # --------------------------------------------------------------------------- #
@@ -403,12 +426,14 @@ def proponer(conn, caso_id):
     filas = []
 
     try:
-        texto, propuesta, costo = pedir_seleccion(alerta, analisis)
+        texto, propuesta, metricas = pedir_seleccion(alerta, analisis)
     except Exception as e:  # API, parse or stop_reason failure: recorded, nothing generated
-        _fila(conn, **base, estado="error", motivo=f"model call failed: {e}")
+        _fila(conn, **base, estado="error", motivo=f"model call failed: {e}",
+              metricas=getattr(e, "metricas", None))
         conn.commit()
         return [("error", None, str(e))]
     base["propuesta"] = texto
+    base["metricas"] = metricas
     try:
         validar_propuesta(propuesta)
     except Rechazo as e:
@@ -477,6 +502,10 @@ def main():
             continue
         for estado, pb, detalle in filas:
             print(f"  {caso_id}: {pb or '-'} {estado}: {detalle}")
+        m = conn.execute("SELECT costo_usd, tokens_in, tokens_out, latencia_s FROM remediaciones "
+                         "WHERE caso_id=? ORDER BY id DESC LIMIT 1", (caso_id,)).fetchone()
+        if m and m[0] is not None:
+            print(f"  [métricas selección] latencia={m[3]}s tokens={m[1]}in/{m[2]}out costo=${m[0]}")
     return 0
 
 
