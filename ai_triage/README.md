@@ -572,7 +572,12 @@ what the baseline chooses, 4/4, so on these cases the model adds a written
 justification, not a different selection; one rubric finding for Haiku 4.5
 ("external IP" for a lab address), none for Haiku 5.5 —
 [`remediation-real-2026-11-30`](../docs/evidence/remediation-real-2026-11-30/).
-Still to run: a preview (`-WhatIf`) on DC01 by the analyst.
+Preview on DC01 (2026-11-30): both of Haiku 5.5's scripts ran without
+`-Apply`, their domain, identity and state checks passed on the real objects,
+and nothing changed (membership identical before and after the R3 preview; R1
+asked for no password) —
+[`remediation-preview-dc01-2026-11-30`](../docs/evidence/remediation-preview-dc01-2026-11-30/).
+Not shown: a run with `-Apply`, and the checks' failure paths in PowerShell.
 
 **Measuring the model's added value (next).** The live cases cannot separate
 the model from the baseline: the right answer there is the fixed map. A
