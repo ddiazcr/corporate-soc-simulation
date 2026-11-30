@@ -3,3 +3,6 @@
 ai_triage/*.db
 __pycache__/
 ai_triage/eval_results.json.bak
+
+# Remediation proposals generated at run time (review copies, not source)
+ai_triage/remediation_out/
