@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 360" width="980" height="360" role="img" aria-labelledby="title desc">
   <title id="title">How an attack travels through the NIMBREK SOC lab</title>
-  <desc id="desc">Animated flow: an attack from Kali reaches the DC01 domain controller, Windows logs the event, Wazuh custom rules raise an alert, the AI triage writes a structured verdict, a human analyst approves or rejects, and the case is logged and sent to Telegram. Nothing is executed without human approval.</desc>
+  <desc id="desc">Animated flow: an attack from Kali reaches the DC01 domain controller, Windows logs the event, Wazuh custom rules raise an alert, the AI triage writes a structured verdict, the case is saved and the verdict is sent to Telegram, then a human analyst approves or rejects and the decision is logged. An approval only allows a remediation proposal for review; the pipeline never executes remediation.</desc>
   <style>
     .t  { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
     .h  { font-size: 25px; font-weight: 700; fill: #0f172a; }
@@ -68,24 +68,24 @@
     <text class="d" x="562" y="198" text-anchor="middle">structured verdict</text>
 
     <!-- 4 human gate -->
-    <rect x="656" y="105" width="128" height="120" rx="14" fill="#fffbeb" stroke="#d97706" stroke-width="2"/>
-    <rect x="656" y="105" width="128" height="120" rx="14" fill="#d97706" opacity="0">
-      <animate attributeName="opacity" dur="9s" repeatCount="indefinite" values="0;0;.22;.22;0;0" keyTimes="0;.65;.69;.78;.82;1"/>
+    <rect x="656" y="105" width="128" height="120" rx="14" fill="#f0f9ff" stroke="#0284c7" stroke-width="2"/>
+    <rect x="656" y="105" width="128" height="120" rx="14" fill="#0284c7" opacity="0">
+      <animate attributeName="opacity" dur="9s" repeatCount="indefinite" values="0;0;.18;0;0" keyTimes="0;.65;.69;.77;1"/>
     </rect>
-    <text class="k" x="720" y="130" text-anchor="middle" fill="#b45309">5 · DECIDE</text>
-    <text class="n" x="720" y="158" text-anchor="middle">Analyst</text>
-    <text class="d" x="720" y="181" text-anchor="middle">approves or rejects</text>
-    <text class="d" x="720" y="198" text-anchor="middle">every suggestion</text>
+    <text class="k" x="720" y="130" text-anchor="middle" fill="#0284c7">5 · RECORD</text>
+    <text class="n" x="720" y="158" text-anchor="middle">Case saved</text>
+    <text class="d" x="720" y="181" text-anchor="middle">SQLite case file,</text>
+    <text class="d" x="720" y="198" text-anchor="middle">verdict to Telegram</text>
 
     <!-- 5 notify + log -->
-    <rect x="814" y="105" width="128" height="120" rx="14" fill="#f0f9ff" stroke="#0284c7" stroke-width="2"/>
-    <rect x="814" y="105" width="128" height="120" rx="14" fill="#0284c7" opacity="0">
-      <animate attributeName="opacity" dur="9s" repeatCount="indefinite" values="0;0;.18;0;0" keyTimes="0;.86;.90;.98;1"/>
+    <rect x="814" y="105" width="128" height="120" rx="14" fill="#fffbeb" stroke="#d97706" stroke-width="2"/>
+    <rect x="814" y="105" width="128" height="120" rx="14" fill="#d97706" opacity="0">
+      <animate attributeName="opacity" dur="9s" repeatCount="indefinite" values="0;0;.22;.22;0" keyTimes="0;.86;.90;.98;1"/>
     </rect>
-    <text class="k" x="878" y="130" text-anchor="middle" fill="#0284c7">6 · RECORD</text>
-    <text class="n" x="878" y="158" text-anchor="middle">Case log</text>
-    <text class="d" x="878" y="181" text-anchor="middle">SQLite audit trail</text>
-    <text class="d" x="878" y="198" text-anchor="middle">+ Telegram</text>
+    <text class="k" x="878" y="130" text-anchor="middle" fill="#b45309">6 · DECIDE</text>
+    <text class="n" x="878" y="158" text-anchor="middle">Analyst</text>
+    <text class="d" x="878" y="181" text-anchor="middle">approves or rejects;</text>
+    <text class="d" x="878" y="198" text-anchor="middle">decision is logged</text>
   </g>
 
   <!-- travelling pulse, one per connector -->
@@ -106,18 +106,18 @@
       <animateMotion dur="9s" repeatCount="indefinite" path="M626,165 L656,165" keyPoints="0;0;1;1" keyTimes="0;.54;.65;1" calcMode="linear"/>
       <animate attributeName="opacity" dur="9s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0;.53;.54;.65;.66;1"/>
     </circle>
-    <circle r="7" fill="#d97706" opacity="0">
+    <circle r="7" fill="#0284c7" opacity="0">
       <animateMotion dur="9s" repeatCount="indefinite" path="M784,165 L814,165" keyPoints="0;0;1;1" keyTimes="0;.78;.86;1" calcMode="linear"/>
       <animate attributeName="opacity" dur="9s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0;.77;.78;.86;.87;1"/>
     </circle>
   </g>
 
   <!-- safety net under detect → decide -->
-  <rect x="270" y="246" width="584" height="40" rx="10" fill="#f8fafc" stroke="#94a3b8" stroke-dasharray="5 4"/>
-  <text class="t f" x="562" y="271" text-anchor="middle">Safety net: schema-checked output · tripwire priority floor · prompt-injection defense</text>
+  <rect x="182" y="246" width="760" height="40" rx="10" fill="#f8fafc" stroke="#94a3b8" stroke-dasharray="5 4"/>
+  <text class="t f" x="562" y="271" text-anchor="middle">Safety net: schema-checked output · tripwire floor · injection defense · approval allows only a proposal for review</text>
 
-  <text class="t lock" x="720" y="94" text-anchor="middle">Nothing runs by itself</text>
+  <text class="t lock" x="878" y="94" text-anchor="middle">Never auto-executed</text>
 
   <text class="t s" x="30" y="322">Measured: alert in the feed 1.9 s after the attack, verdict in Telegram at 8.3 s (one live run, 2026-11-08).</text>
-  <text class="t s" x="30" y="343">AI benchmark: 10/10 correct, 0 false positives, 2/2 prompt-injection attempts caught, same decision in 5 of 5 repeats.</text>
+  <text class="t s" x="30" y="343">AI benchmark, 10 synthetic alerts: 10/10 correct, 0 false positives, 2/2 injections; 5 of 5 repeats identical.</text>
 </svg>

@@ -16,7 +16,7 @@ A corporate Windows domain built to practice the full SOC cycle — **build, mon
 
 ![Animated flow: attack, domain controller, Wazuh detection, AI triage, analyst decision, case log](docs/img/soc-pipeline-animated.svg)
 
-![Results at a glance: 6 of 6 detections validated, hardening audit 13 of 14, AI benchmark 10 of 10, same decision in 5 of 5 repeats](docs/img/results-at-a-glance.svg)
+![Results at a glance: 6 of 6 detections validated, hardening audit 13 of 14, AI benchmark 10 of 10 synthetic alerts, same decision in 5 of 5 repeats](docs/img/results-at-a-glance.svg)
 
 This is the second project in my Blue Team portfolio. It extends my [Home SOC Lab](https://github.com/ddiazcr/home-soc-lab), reusing the same Wazuh SIEM, Kali attacker and AI triage pipeline, and moves the scenario from a single vulnerable Linux host to an enterprise identity environment.
 
@@ -43,7 +43,7 @@ A full SOC cycle on an enterprise identity environment — **build → monitor �
 - **6 Active Directory attack techniques** mapped to MITRE ATT&CK and caught with **custom Wazuh detection rules** — brute force, password spraying, Kerberoasting, domain account discovery, privileged-group change, and an accessibility-feature backdoor. All six are validated end-to-end, with the alert captured in `alerts.json`.
 - **Portable detections** — every AD detection is also written as a vendor-neutral [Sigma rule](sigma/), so the same logic compiles to Splunk, Sentinel, Elastic or QRadar, not just Wazuh.
 - **Honeytoken and decoy detections** — an RC4-only service account and a disabled user with a read SACL — that turn an attacker's own enumeration into a high-confidence, low-noise alert.
-- **AI-assisted triage** — Wazuh alerts sent to Claude with schema-validated JSON output and human approval before any action: **10/10** on a labeled benchmark with benign look-alikes, **0 false positives**, **2/2 prompt-injection attempts caught**, and the **same decision in 5 of 5 repeated runs**, at ~6 s and ~$0.006 per alert (Claude Haiku 4.5, [2026-11-24 benchmark](docs/evidence/benchmark-2026-11-24-prompt-v2/)).
+- **AI-assisted triage** — Wazuh alerts sent to Claude with schema-validated JSON output and human approval before any action: **10/10** on a labeled benchmark with benign look-alikes, **0 false positives**, **2/2 prompt-injection attempts caught** on a synthetic set of 10 alerts, at ~6 s and ~$0.006 per alert (Claude Haiku 4.5, [2026-11-24 benchmark](docs/evidence/benchmark-2026-11-24-prompt-v2/)); and the **same decision in 5 of 5 repeated runs** for every alert ([2026-11-30 stability run](docs/evidence/stability-haiku45-2026-11-30/)).
 - **Honest model selection** — a cheaper model was adopted with a rollback rule written *before* the switch, then rolled back the same day when a stability test triggered that rule ([what happened](ai_triage/README.md#default-model-and-its-revision-condition)).
 - **Measured hardening** — a 14-check audit scored the domain, hardening was applied, and the re-measure went **50% → 93%** (7/14 → 13/14). Re-running the attack proved the point: the account now **locks** and the detection **still fires** — hardened without going blind.
 - **Incident-driven** — real failures (a full-disk SIEM, a clock-skew blackout, a domain controller locked out and recovered via WinRE) are written up as blameless postmortems, each turned into a detection or a hardening item.
@@ -125,13 +125,13 @@ flowchart LR
         end
         ANALYST["Analyst workstation (the host itself)<br/>wazuh_feed.py + soc_ai_triage.py<br/>approval gate · SQLite case log"]
     end
-    CLAUDE["Claude API<br/>(alert only, never raw logs)"]
+    CLAUDE["Claude API<br/>selected alert fields, including the event message;<br/>no continuous event stream"]
     TG["Telegram<br/>notification"]
     KALI -. "Simulated attacks (Phase 3)" .-> DC01
     DC01 -- "Wazuh agent (1514/TCP)" --> WAZUH
     WAZUH -- "new alerts over SSH" --> ANALYST
     ANALYST <-->|"HTTPS · JSON verdict"| CLAUDE
-    ANALYST -- "verdict + decision" --> TG
+    ANALYST -- "verdict (before the human decision)" --> TG
 ```
 
 | Component | Details |
@@ -392,16 +392,16 @@ Wazuh alert (level ≥ 10), read live over SSH (wazuh_feed.py) or from a file
    → Claude API: schema-constrained JSON verdict
         { prioridad, confianza, mitre_id, accion_sugerida, razonamiento, ... }
    → tripwire floor: honeytoken / decoy alerts never drop below high
-   → analyst approval gate in the console (approve / reject / skip)
-   → case + decision logged in SQLite, verdict sent to Telegram
-   → nothing executes; an approval only allows a remediation *proposal* for review
+   → case saved in SQLite, verdict sent to Telegram
+   → analyst approval gate in the console (approve / reject / skip), decision logged
+   → optional remediation proposal for review (remediation.py); the pipeline never executes it
 ```
 
 Design decisions:
 
 | Decision | Why |
 |---|---|
-| **Only alerts go to the model, never raw logs** | The SIEM filters and correlates; the model assists on dozens of alerts a day, not thousands of events per second. Keeps cost and latency realistic. |
+| **Only alerts go to the model, never a continuous event stream** | The SIEM filters and correlates; the model assists on dozens of alerts a day, not thousands of events per second. Keeps cost and latency realistic. |
 | **Structured output validated against a schema** | Free text cannot be measured or automated safely. Invalid JSON is rejected and the alert falls back to normal handling. |
 | **The model suggests, the analyst decides** | Log fields (usernames, command lines) are attacker-controlled, so model output is untrusted input. Containment of a domain controller would break authentication for the whole company and is never automated. |
 | **Prompt-injection defenses** | Alert data is passed as delimited data, never as instructions; the allowed `suggested_action` values are a fixed list; the model has no credentials and no tools that change the environment. |
