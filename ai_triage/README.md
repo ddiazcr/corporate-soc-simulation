@@ -530,7 +530,8 @@ python3 remediation.py --aprobados         # every approved case without a propo
 | Which playbook | Model (`remediation_prompt.txt`, schema with an enum) or, in SIMULADO, the fixed baseline | IDs from the catalogue only, or abstain (`sin_propuesta`). The baseline (`100212 → R1`, `100220 → R3`, anything else → none) is recorded next to every proposal for comparison. |
 | Whether it applies | Code | The playbook must match the event (R1/R2: 4769; R3: 4728/4732/4756). |
 | Which identity | Code, bound to the playbook's role | R3: the **member added** and the **group**, by SID, each matched exactly once in the event; never the subject who made the change. R1/R2: the requesting account only as a UPN in `LAB.LOCAL` that matches the event text. A display name (e.g. `Carlos Rojas`) is refused, not mapped to an account. |
-| Protected | Code and template | Refused: built-in Administrator (RID 500), `krbtgt` (502), computer accounts, the decoy and the honeytoken, groups outside {Domain/Schema/Enterprise Admins, Administrators}; `svc_*` accounts need a service-specific procedure, not a generic reset or disable. |
+| Protected | Code and template | Refused: built-in Administrator (RID 500), `krbtgt` (502), computer accounts, the decoy and the honeytoken, groups outside {Domain/Schema/Enterprise Admins, Administrators}; `svc_*` accounts need a service-specific procedure, not a generic reset or disable. The generator refuses by SID and, for R3, by the member name in the event (attacker-influenced text, so it can only refuse, never select); every template checks the **resolved** account again before any change: RID, `$` suffix, `svc_*`, the decoy and honeytoken names and the decoy's objectGUID verified on DC01. |
+| Header | Code | Case, rule, event, timestamps and model are printed only if they match strict patterns; otherwise `[omitted: unexpected format]`. The rendered script must contain exactly one comment block, so alert metadata cannot close it and add code. |
 | The script | Template (versioned) | Preview by default: every change carries `-WhatIf:(-not $Apply)`. Before any change it checks the domain (DNS name and domain SID), the identity (SID; R1/R2 require `-ConfirmSid`) and the current state (already disabled, no longer a member → nothing to do). R1 asks for the new password with `Read-Host -AsSecureString` at run time; no password passes through the model, the file or SQLite. |
 
 **Catalogue v1.** R1 reset password and require change · R2 disable account ·
@@ -545,7 +546,9 @@ catalogue and template versions, the model's raw proposal, the baseline, the
 validation step, parameters, state, reason for any rejection, path and SHA-256.
 Files are created new (`remediation_out/<case>-a<attempt>-<playbook>.ps1`,
 CRLF, never overwritten); a retry is a new attempt and keeps the earlier files
-and rows. A model failure is recorded as `error` and generates nothing.
+and rows. A model failure, or a failure to write a file (disk, permissions, a
+file already there), is recorded as `error`; each artifact's row is committed
+right after its file, so a later failure cannot leave a file without its record.
 
 **Nothing runs.** The module imports no process or shell library; a test walks
 its syntax tree for process, shell and `eval` calls, and another generates

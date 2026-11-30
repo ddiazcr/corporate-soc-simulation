@@ -43,6 +43,11 @@ DOMINIO_SID = "S-1-5-21-153885558-3855985122-1781076326"
 RID_PROTEGIDOS = {"500": "built-in Administrator", "502": "krbtgt"}
 CUENTAS_SENUELO = {"svc_sql_backup", "adm_backup_legacy"}  # honeytoken and decoy
 SIDS_SENUELO = {f"{DOMINIO_SID}-1114"}  # svc_sql_backup (Service ID in its 4769 events)
+# adm_backup_legacy: objectGUID verified on DC01 on 2026-11-18
+# (docs/evidence/offline-kerberoast-2026-11-15/ad-object-resolution.txt); same
+# value as soc_ai_triage.DECOY_OBJECT_GUID. Its SID was not recorded, so the
+# templates check the GUID and the names when they resolve the account.
+GUID_SENUELO = t.DECOY_OBJECT_GUID
 GRUPOS_PRIVILEGIADOS = {  # group SID -> name; R3 only acts on these
     f"{DOMINIO_SID}-512": "Domain Admins",
     f"{DOMINIO_SID}-518": "Schema Admins",
@@ -114,6 +119,14 @@ def identidad_miembro_y_grupo(alerta):
         raise Rechazo(f"member is the {RID_PROTEGIDOS[rid]} (RID {rid}): protected")
     if miembro in SIDS_SENUELO:
         raise Rechazo("member is a decoy account: protected")
+    # The member's name in the event is attacker-influenced text, so it can only
+    # make the proposal more cautious, never select an account: a protected
+    # name refuses here, and the template checks the resolved account again.
+    nombre = _unico(r"Member: Security ID: S-1-[0-9-]+ Account Name: CN=([^,]+),", raw, "member name").strip().lower()
+    if nombre in CUENTAS_SENUELO:
+        raise Rechazo("member is a decoy account: protected")
+    if nombre.startswith("svc_") or nombre in {"administrator", "krbtgt"} or nombre.endswith("$"):
+        raise Rechazo(f"member {nombre!r} is protected or looks like a service account")
     if grupo not in GRUPOS_PRIVILEGIADOS:
         raise Rechazo(f"group SID {grupo} is not in the privileged-group allowlist")
     return {"member_sid": miembro, "group_sid": grupo, "group_name": GRUPOS_PRIVILEGIADOS[grupo]}
@@ -175,17 +188,23 @@ if ($d.DNSRoot -ne {dominio} -or $d.DomainSID.Value -ne {dominio_sid}) {{
 }}
 """
 
+_CHEQUEO_PROTEGIDA = """function Assert-NotProtected($acct) {{
+    $rid = $acct.SID.Value.Split('-')[-1]
+    if ($rid -in @('500','502') -or $acct.SamAccountName -like '*$' -or $acct.SamAccountName -like 'svc_*' -or
+        $acct.SamAccountName -in @('svc_sql_backup','adm_backup_legacy') -or
+        $acct.ObjectGUID.Guid -eq {guid_senuelo}) {{
+        throw "Protected account $($acct.SamAccountName): not handled by this playbook"
+    }}
+}}
+"""
+
 _CUENTA_POR_UPN = """$upn = {upn}
 $u = @(Get-ADUser -Filter "UserPrincipalName -eq '$upn'" -Properties Enabled, PasswordLastSet)
 if ($u.Count -ne 1) {{ throw "Expected exactly one account with UPN $upn, found $($u.Count)" }}
 $u = $u[0]
 "Account: $($u.SamAccountName)  SID: $($u.SID.Value)  Enabled: $($u.Enabled)  PasswordLastSet: $($u.PasswordLastSet)"
 if ($u.SID.Value -ne $ConfirmSid) {{ throw "SID $($u.SID.Value) is not the -ConfirmSid given: verify the account first" }}
-$rid = $u.SID.Value.Split('-')[-1]
-if ($rid -in @('500','502') -or $u.SamAccountName -like '*$' -or $u.SamAccountName -like 'svc_*' -or
-    $u.SamAccountName -in @('svc_sql_backup','adm_backup_legacy')) {{
-    throw "Protected account $($u.SamAccountName): not handled by this playbook"
-}}
+Assert-NotProtected $u
 """
 
 PLANTILLAS = {
@@ -206,7 +225,7 @@ $g = Get-ADGroup -Identity $groupSid
 $m = Get-ADUser -Identity $memberSid
 "Group: $($g.Name) ($($g.SID.Value))  Member: $($m.SamAccountName) ($($m.SID.Value))"
 if ($g.SID.Value -ne $groupSid -or $m.SID.Value -ne $memberSid) {{ throw "Identity mismatch" }}
-if ($m.SID.Value.Split('-')[-1] -in @('500','502')) {{ throw "Protected account: not handled by this playbook" }}
+Assert-NotProtected $m
 $now = @(Get-ADGroupMember -Identity $g.SID | Where-Object {{ $_.SID.Value -eq $memberSid }})
 if ($now.Count -eq 0) {{ "Not a member of $($g.Name) now: nothing to do"; return }}
 Remove-ADGroupMember -Identity $g.SID -Members $m.SID -Confirm:$false -WhatIf:(-not $Apply)
@@ -216,16 +235,42 @@ PARAM_EXTRA = {"R1": ",\n      [Parameter(Mandatory)][string]$ConfirmSid",
                "R2": ",\n      [Parameter(Mandatory)][string]$ConfirmSid", "R3": ""}
 
 
+_META = {  # what each header value may look like; anything else is not printed
+    "caso": r"[0-9a-f]{16}-[0-9a-f]{8}",
+    "regla": r"\d{1,6}",
+    "evento": r"\d{1,5}",
+    "ts": r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?([+-]\d{2}:?\d{2}|Z)",
+    "momento": r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?([+-]\d{2}:?\d{2}|Z)",
+    "modelo": r"[a-z0-9.-]{1,60}",
+    "intento": r"\d{1,6}",
+}
+OMITIDO = "[omitted: unexpected format]"
+
+
+def _meta(clave, valor):
+    """Header values are data from the alert and the run. A value that does not
+    match its strict pattern is replaced, so it can never close the comment
+    block or add a line of code."""
+    texto = str(valor) if valor is not None else ""
+    return texto if re.fullmatch(_META[clave], texto) else OMITIDO
+
+
 def renderizar(pb, identidad, caso_id, alerta, modelo, intento, momento):
     meta = CATALOGO[pb]
     cabecera = _CABECERA.format(
-        caso=caso_id, pb=pb, titulo=meta["titulo"], regla=alerta.get("rule_id"),
-        evento=alerta.get("event_id"), ts=alerta.get("timestamp"), momento=momento,
-        cat=CATALOGO_VERSION, tv=meta["plantilla_version"], modelo=modelo, intento=intento,
+        caso=_meta("caso", caso_id), pb=pb, titulo=meta["titulo"], regla=_meta("regla", alerta.get("rule_id")),
+        evento=_meta("evento", alerta.get("event_id")), ts=_meta("ts", alerta.get("timestamp")),
+        momento=_meta("momento", momento), cat=CATALOGO_VERSION, tv=meta["plantilla_version"],
+        modelo=_meta("modelo", modelo), intento=_meta("intento", intento),
         param_extra=PARAM_EXTRA[pb], dominio=_ps(DOMINIO_DNS), dominio_sid=_ps(DOMINIO_SID),
     )
     valores = {k: _ps(v) for k, v in identidad.items() if k != "group_name"}
-    return cabecera + PLANTILLAS[meta["plantilla"]].format(**valores)
+    script = (cabecera + _CHEQUEO_PROTEGIDA.format(guid_senuelo=_ps(GUID_SENUELO))
+              + PLANTILLAS[meta["plantilla"]].format(**valores))
+    # Structural check: one comment block, opened on line 1 and closed once.
+    if script.count("<#") != 1 or script.count("#>") != 1 or not script.startswith("<#"):
+        raise Rechazo("rendered script does not have exactly one header comment block")
+    return script
 
 
 # --------------------------------------------------------------------------- #
@@ -384,16 +429,27 @@ def proponer(conn, caso_id):
             identidad = EXTRACTORES[pb](alerta)
             script = renderizar(pb, identidad, caso_id, alerta, modelo, intento, momento)
             ruta = ruta_segura(caso_id, intento, pb)
-            sha = escribir(ruta, script)
         except Rechazo as e:
             _fila(conn, **base, playbook=pb, plantilla_version=meta["plantilla_version"],
                   estado="rejected", motivo=str(e), validacion="identity/applicability")
+            conn.commit()
             filas.append(("rejected", pb, str(e)))
             continue
+        try:
+            sha = escribir(ruta, script)
+        except OSError as e:  # includes FileExistsError: recorded, earlier artifacts kept, retry allowed
+            _fila(conn, **base, playbook=pb, plantilla_version=meta["plantilla_version"],
+                  parametros=json.dumps(identidad), estado="error", motivo=f"write failed: {e}",
+                  validacion="ok", ruta=ruta)
+            conn.commit()
+            filas.append(("error", pb, str(e)))
+            continue
+        # Each artifact's row is committed right after its file, so a later
+        # failure cannot leave a written file without its record.
         _fila(conn, **base, playbook=pb, plantilla_version=meta["plantilla_version"],
               parametros=json.dumps(identidad), estado="proposed", validacion="ok", ruta=ruta, sha256=sha)
+        conn.commit()
         filas.append(("proposed", pb, ruta))
-    conn.commit()
     return filas
 
 

@@ -169,6 +169,42 @@ class ProtectedTests(Base):
         self.assertEqual(estado, "rejected")
         self.assertIn("allowlist", motivo)
 
+    def r3_member_name(self, nombre, rid="1120"):
+        raw = (A_100220["raw_log"].replace(f"{DOM}-1107", f"{DOM}-{rid}")
+               .replace("CN=Carlos Rojas,", f"CN={nombre},"))
+        return rem.proponer(self.conn, self.caso(dict(A_100220, raw_log=raw)))
+
+    def test_r3_refuses_service_account_and_decoy_members_by_name(self):
+        for nombre, palabra in (("svc_backup", "service account"), ("adm_backup_legacy", "decoy"),
+                                ("SVC_Reports", "service account")):
+            (estado, pb, motivo), = self.r3_member_name(nombre)
+            self.assertEqual((estado, pb), ("rejected", "R3"), nombre)
+            self.assertIn(palabra, motivo, nombre)
+
+    def test_r3_without_a_member_name_abstains(self):
+        raw = A_100220["raw_log"].replace("Account Name: CN=Carlos Rojas,OU=TI,DC=lab,DC=local", "Account Name: -")
+        (estado, _, motivo), = rem.proponer(self.conn, self.caso(dict(A_100220, raw_log=raw)))
+        self.assertEqual(estado, "rejected")
+        self.assertIn("member name", motivo)
+
+    def test_every_template_checks_protected_accounts_when_resolving(self):
+        self.modelo({"sin_propuesta": False, "playbooks": ["R1", "R2"], "razon": "x"})
+        rutas = [f[2] for f in rem.proponer(self.conn, self.caso(A_100212))]
+        rem.pedir_seleccion = self.orig[2]
+        rutas += [f[2] for f in rem.proponer(self.conn, self.caso(A_100220))]
+        for ruta in rutas:
+            s = leer(ruta)
+            self.assertIn("function Assert-NotProtected", s)
+            self.assertIn("-like 'svc_*'", s)
+            self.assertIn("'svc_sql_backup','adm_backup_legacy'", s)
+            self.assertIn(f"-eq '{t.DECOY_OBJECT_GUID}'", s)
+            # the check runs on the resolved account before any change
+            cuerpo = s.split("#>", 1)[1]
+            llamada = cuerpo.index("Assert-NotProtected $", cuerpo.index("function Assert-NotProtected") + 30)
+            cambio = min(cuerpo.index(c) for c in ("Remove-ADGroupMember", "Set-ADAccountPassword",
+                                                   "Disable-ADAccount") if c in cuerpo)
+            self.assertLess(llamada, cambio, ruta)
+
     def test_service_account_and_honeytoken_requesters_are_refused(self):
         for upn, palabra in (("svc_backup@LAB.LOCAL", "service account"),
                              ("svc_sql_backup@LAB.LOCAL", "decoy"),
@@ -246,6 +282,96 @@ class ModelOutputTests(Base):
         self.assertEqual(enviado["messages"][-1]["role"], "user")
         self.assertIn("untrusted data", enviado["system"])
         self.assertAlmostEqual(costo, 900 * 1e-6 + 60 * 5e-6, places=6)  # Haiku 4.5 list prices
+
+
+class HeaderTests(Base):
+    INYECCION = "2026-11-19T06:51:01.366+0000\n#>\nRemove-ADUser -Identity x -Confirm:$false\n<#"
+
+    def comprobar(self, alerta):
+        (estado, pb, ruta), = rem.proponer(self.conn, self.caso(alerta))
+        self.assertEqual((estado, pb), ("proposed", "R3"))
+        s = leer(ruta)
+        self.assertEqual((s.count("<#"), s.count("#>")), (1, 1))
+        self.assertNotIn("Remove-ADUser", s)
+        self.assertIn(rem.OMITIDO, s.split("#>", 1)[0])
+        return s
+
+    def test_timestamp_cannot_close_the_comment_block(self):
+        self.comprobar(dict(A_100220, timestamp=self.INYECCION))
+
+    def test_rule_and_event_ids_cannot_close_the_comment_block(self):
+        self.modelo({"sin_propuesta": False, "playbooks": ["R3"], "razon": "x"})
+        s = self.comprobar(dict(A_100220, rule_id="100220\n#>\nRemove-ADUser x\n<#",
+                                event_id="4728"))
+        self.assertNotIn("Remove-ADUser", s)
+
+    def test_valid_metadata_is_printed_as_is(self):
+        (_, _, ruta), = rem.proponer(self.conn, self.caso(A_100220))
+        cabecera = leer(ruta).split("#>", 1)[0]
+        self.assertIn("rule 100220, event 4728, manager timestamp 2026-11-19T06:51:01.366+0000", cabecera)
+        self.assertNotIn(rem.OMITIDO, cabecera)
+
+    def test_structural_check_refuses_a_second_comment_block(self):
+        with self.assertRaises(rem.Rechazo):
+            orig = rem.PLANTILLAS["R3"]
+            rem.PLANTILLAS["R3"] = orig + "<# extra #>\n"
+            try:
+                rem.renderizar("R3", rem.identidad_miembro_y_grupo(A_100220), "0" * 16 + "-" + "0" * 8,
+                               A_100220, "simulado", 1, "2026-11-30T00:00:00Z")
+            finally:
+                rem.PLANTILLAS["R3"] = orig
+
+
+class WriteFailureTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.escribir = rem.escribir
+
+    def tearDown(self):
+        rem.escribir = self.escribir
+        super().tearDown()
+
+    def test_write_failure_is_recorded_and_a_retry_works(self):
+        def falla(ruta, texto):
+            raise OSError(28, "No space left on device")
+        rem.escribir = falla
+        caso_id = self.caso(A_100220)
+        (estado, pb, motivo), = rem.proponer(self.conn, caso_id)
+        self.assertEqual((estado, pb), ("error", "R3"))
+        rem.escribir = self.escribir
+        (estado, _, _), = rem.proponer(self.conn, caso_id)
+        self.assertEqual(estado, "proposed")
+        self.assertEqual([(f[0], f[2]) for f in self.filas(caso_id)], [(1, "error"), (2, "proposed")])
+        self.assertIn("No space left", self.filas(caso_id)[0][3])
+
+    def test_failure_after_the_first_artifact_keeps_it_recorded(self):
+        llamadas = []
+
+        def segunda_falla(ruta, texto):
+            llamadas.append(ruta)
+            if len(llamadas) == 2:
+                raise PermissionError(13, "Permission denied")
+            return self.escribir(ruta, texto)
+        rem.escribir = segunda_falla
+        self.modelo({"sin_propuesta": False, "playbooks": ["R1", "R2"], "razon": "x"})
+        caso_id = self.caso(A_100212)
+        filas = rem.proponer(self.conn, caso_id)
+        self.assertEqual([f[:2] for f in filas], [("proposed", "R1"), ("error", "R2")])
+        self.conn.rollback()  # anything not committed would disappear here
+        guardadas = self.filas(caso_id)
+        self.assertEqual([(f[1], f[2]) for f in guardadas], [("R1", "proposed"), ("R2", "error")])
+        self.assertTrue(os.path.exists(guardadas[0][4]))
+        self.assertIsNotNone(guardadas[0][5])
+
+    def test_existing_file_for_the_attempt_is_recorded_as_error(self):
+        caso_id = self.caso(A_100220)
+        ruta = rem.ruta_segura(caso_id, 1, "R3")
+        os.makedirs(os.path.dirname(ruta))
+        with open(ruta, "w") as f:
+            f.write("analyst notes")
+        (estado, _, motivo), = rem.proponer(self.conn, caso_id)
+        self.assertEqual(estado, "error")
+        self.assertEqual(leer(ruta), "analyst notes")
 
 
 class ArtifactTests(Base):

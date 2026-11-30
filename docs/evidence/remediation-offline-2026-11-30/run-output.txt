@@ -7,7 +7,7 @@
 ## a1b2c3d4e5f60001-00000004  rule 100220  event 4728
    ('proposed', 'R3', 'remediation_out/a1b2c3d4e5f60001-00000004-a1-R3.ps1')
 
-('a1b2c3d4e5f60001-00000001', 1, 'simulado', '1', '1', '["R1"]', 'R1', '{"upn": "crojas@LAB.LOCAL"}', 'proposed', None, 'd02dc6ed97997cac76f966da2bba4227cc4f74f979d31ca1b27d99ed78618a89')
+('a1b2c3d4e5f60001-00000001', 1, 'simulado', '1', '1', '["R1"]', 'R1', '{"upn": "crojas@LAB.LOCAL"}', 'proposed', None, 'cf5b7f0fc435dbe2bd9b91c7e737496dcad9c7d7f45d034599c4d8c385c43e47')
 ('a1b2c3d4e5f60001-00000002', 1, 'simulado', '1', None, '[]', None, None, 'abstained', 'model: [SIMULADO] deterministic baseline', None)
 ('a1b2c3d4e5f60001-00000003', 1, 'simulado', '1', None, '[]', None, None, 'abstained', 'model: [SIMULADO] deterministic baseline', None)
-('a1b2c3d4e5f60001-00000004', 1, 'simulado', '1', '1', '["R3"]', 'R3', '{"member_sid": "S-1-5-21-153885558-3855985122-1781076326-1107", "group_sid": "S-1-5-21-153885558-3855985122-1781076326-512", "group_name": "Domain Admins"}', 'proposed', None, 'b6ed16683e4e6b5671c186f60b7ccdb707b13e0cc877dace3b1929173293c2c2')
+('a1b2c3d4e5f60001-00000004', 1, 'simulado', '1', '1', '["R3"]', 'R3', '{"member_sid": "S-1-5-21-153885558-3855985122-1781076326-1107", "group_sid": "S-1-5-21-153885558-3855985122-1781076326-512", "group_name": "Domain Admins"}', 'proposed', None, '24f78c35c2bf88a5f30b019857bda45dc66d737aba3fbc9a84dac96068e42447')
