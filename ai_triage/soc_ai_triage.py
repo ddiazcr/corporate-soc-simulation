@@ -51,10 +51,11 @@ DB_PATH = "casos_ad.db"
 DEDUP_WINDOW_MINUTES = 10
 MIN_LEVEL = 10  # only alerts at or above this Wazuh level are triaged
 MODE = os.environ.get("AI_MODE", "SIMULADO")  # "SIMULADO" or "REAL"
-# Default since 2026-11-30, chosen on the 2026-11-24 comparison and live trial
-# (docs/roadmap.md, Item 5), with a revision condition. Until this change the
-# default was claude-haiku-4-5-20251001.
-MODELO_POR_DEFECTO = "claude-haiku-5-5"
+# Default again since 2026-11-30 (later the same day): claude-haiku-5-5 was the
+# default for a few hours and was rolled back when its --repeat 5 run met the
+# revision condition fixed before the switch (final decision not stable on 6 of
+# 10 synthetic alerts). Evidence: docs/evidence/stability-2026-11-30/.
+MODELO_POR_DEFECTO = "claude-haiku-4-5-20251001"
 # AI_MODEL selects another model (e.g. for a benchmark comparison). Only models
 # with a known price (PRECIOS) are accepted in REAL/--eval runs.
 MODEL = os.environ.get("AI_MODEL", MODELO_POR_DEFECTO).strip() or MODELO_POR_DEFECTO

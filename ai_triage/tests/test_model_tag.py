@@ -63,8 +63,8 @@ class ModelTagTests(unittest.TestCase):
 
     def test_default_model_is_recorded_too(self):
         fila, msg = self._procesar("REAL", t.MODELO_POR_DEFECTO, lambda a: (dict(VEREDICTO), METRICAS))
-        self.assertEqual(fila[0], "claude-haiku-5-5")
-        self.assertIn("Modelo: claude-haiku-5-5", msg)
+        self.assertEqual(fila[0], "claude-haiku-4-5-20251001")
+        self.assertIn("Modelo: claude-haiku-4-5-20251001", msg)
 
     def test_failed_call_names_the_model_that_was_asked(self):
         def falla(alerta):

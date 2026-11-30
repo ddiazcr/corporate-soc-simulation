@@ -190,10 +190,11 @@ AI_MODE=REAL python3 soc_ai_triage.py eval_mixed_alerts.json --eval
 # injection detection, latency (mean and p95), cost; and eval_raw_responses.<model>.jsonl
 ```
 
-**Default model: `claude-haiku-5-5` since 2026-11-30.** Until this change the
-default was `claude-haiku-4-5-20251001`; evidence folders keep their files as
-they were named then. Why, and when the
-choice is revisited: see [Default model](#default-model-and-its-revision-condition).
+**Default model: `claude-haiku-4-5-20251001`.** `claude-haiku-5-5` was the
+default for part of 2026-11-30 and was rolled back the same day, when its
+`--repeat 5` run met the revision condition fixed before the switch. Evidence
+folders keep their files as they were named at the time. Details:
+[Default model](#default-model-and-its-revision-condition).
 
 **Another model.** `AI_MODEL` picks the model for a comparison or a rollback.
 Each model is priced from its own list rates (`PRECIOS`) and writes its own
@@ -343,7 +344,7 @@ AI_MODE=REAL python3 wazuh_feed.py --ssh <user>@192.168.56.102
 ```
 
 **Which model answered.** The live feed uses the same `AI_MODEL` setting as
-the benchmark (default `claude-haiku-5-5`), with the same per-model
+the benchmark (default `claude-haiku-4-5-20251001`), with the same per-model
 request settings and price check. The startup banner, every notification
 (`Modelo: …`, after the case, priority, action and rule lines) and the
 `modelo` column of `casos` record the model a verdict came from, or was asked
@@ -365,8 +366,21 @@ python wazuh_feed.py --ssh wazuhadmin@192.168.56.102
 
 ### Default model and its revision condition
 
-`claude-haiku-5-5` replaced `claude-haiku-4-5-20251001` as the default on
-2026-11-30, on this evidence (all with the revised prompt):
+**Status: rolled back.** `claude-haiku-5-5` replaced `claude-haiku-4-5-20251001`
+as the default on 2026-11-30 and was rolled back the same day: its `--repeat 5`
+run met the last clause of the revision condition below (final decision not
+stable on 6 of 10 synthetic alerts; classification and escalation never
+changed). The comparison is re-opened; its next step is the same `--repeat 5`
+measurement for Haiku 4.5. Evidence:
+[`stability-2026-11-30`](../docs/evidence/stability-2026-11-30/).
+
+| `--repeat 5`, Haiku 5.5 | Synthetic set (10) | Live-case set (4) |
+|---|---|---|
+| Valid model verdicts | 50/50 | 20/20 |
+| Correct classification, every run | 50/50 | 20/20 |
+| Final decision stable | **4/10** | 4/4 |
+
+The switch was made on this evidence (all with the revised prompt):
 
 | | Haiku 4.5 | Haiku 5.5 |
 |---|---|---|
@@ -385,7 +399,7 @@ floor is deterministic, so the variation is expected mostly in wording);
 about 2 s more per call (the analyst's decision at the gate dominates the
 response time); a small sample (14 benchmark alerts, 4 live).
 
-**Revision condition, fixed before the switch.** Over the next 20 live
+**Revision condition, fixed before the switch (met on 2026-11-30).** Over the next 20 live
 verdicts with Haiku 5.5, or on any `--repeat` benchmark run, roll back to
 Haiku 4.5 (`AI_MODEL=claude-haiku-4-5-20251001`, no code change) and re-open
 the comparison if any of these happens:

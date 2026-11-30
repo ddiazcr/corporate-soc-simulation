@@ -281,8 +281,13 @@ class ModelOutputTests(Base):
         self.assertEqual(enviado["output_config"]["format"]["schema"], rem.SCHEMA_PROPUESTA)
         self.assertEqual(enviado["messages"][-1]["role"], "user")
         self.assertIn("untrusted data", enviado["system"])
-        self.assertAlmostEqual(metricas["costo_usd"], 900 * 0.1e-6 + 60 * 0.5e-6, places=6)  # Haiku 5.5 list prices
-        self.assertNotIn("temperature", enviado)  # the default model takes no sampling parameters
+        # Priced and configured for the model in use (the default, Haiku 4.5: $1 / $5
+        # per million tokens, temperature 0), from the same tables as the triage call.
+        p_in, p_out, _, _ = t.precios_de(t.MODEL, 900)
+        self.assertAlmostEqual(metricas["costo_usd"], 900 * p_in + 60 * p_out, places=9)
+        self.assertAlmostEqual(metricas["costo_usd"], 900 * 1e-6 + 60 * 5e-6, places=9)
+        self.assertEqual(enviado["model"], t.MODEL)
+        self.assertEqual(enviado.get("temperature"), t.PERFIL.get("temperature"))
         self.assertEqual((metricas["tokens_in"], metricas["tokens_out"]), (900, 60))
         self.assertGreaterEqual(metricas["latencia_s"], 0)
 

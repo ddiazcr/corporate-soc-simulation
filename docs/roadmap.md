@@ -51,7 +51,7 @@ model (emphasize reasoning quality)? Trade-off: cost/latency vs. depth of justif
 
 ---
 
-## Item 5 — Model comparison on the labeled benchmark (done: default switched to Haiku 5.5)
+## Item 5 — Model comparison on the labeled benchmark (re-opened: Haiku 5.5 rolled back after its stability run)
 
 **Goal:** run the same 10-alert benchmark with other models and compare
 accuracy, false positives/negatives, injection handling, latency and cost
@@ -117,6 +117,12 @@ Open decision: a controlled trial of Haiku 5.5 as the live model (separate chang
 **Decided 2026-11-30:** default switched to `claude-haiku-5-5`, with a revision
 condition fixed before the switch (rollback via `AI_MODEL`, no code change):
 [`ai_triage/README.md`](../ai_triage/README.md#default-model-and-its-revision-condition).
+**Rolled back the same day:** the `--repeat 5` run met the condition (final
+decision stable on 4/10 synthetic alerts, 4/4 live cases; classification and
+escalation never changed), so the default is `claude-haiku-4-5-20251001` again
+and the comparison is re-opened. Next: the same `--repeat 5` run for Haiku 4.5,
+under the same clause. Evidence:
+[`docs/evidence/stability-2026-11-30/`](evidence/stability-2026-11-30/).
 
 **Controlled live trial of Haiku 5.5 (next).** The feed records the model per
 case and per notification (`modelo` column, `Modelo:` line), default
