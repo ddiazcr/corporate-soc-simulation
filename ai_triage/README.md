@@ -646,4 +646,4 @@ This is a small, controlled test set, not a benchmark: two injection attempts re
 - [x] Real-mode verdicts (2026-11-20): 100220 live and 2 cases of pending 100230 alerts processed in REAL mode, `escalate_tier2` each, no floor applied, model call 7.4–10.1 s and $0.005–0.006, all through the gate; observations on the model's reasoning ([evidence](../docs/evidence/phase4-live-2026-11-20/))
 - [x] Accuracy and false-positive rate on a labeled 10-alert benchmark: 10/10, 0 FP, 0 FN (2026-10-27), re-run with the current prompt and tripwire floor on 2026-11-10: final 10/10, model alone 10/10, raw responses kept
 - [x] Model returns the JSON object alone: structured output, 0/10 responses with text outside the JSON (7/10 before), justification kept in `razonamiento`
-- [ ] Remediation snippets generated for human review, never auto-executed
+- [x] Remediation proposals for human review (AI-assisted playbook selection, template-generated scripts), never executed by the pipeline; previewed on DC01, never applied ([details](#remediation-proposals-for-human-review))
