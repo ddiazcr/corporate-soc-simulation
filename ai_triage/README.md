@@ -556,8 +556,12 @@ proposals with every process-launching function replaced by one that fails.
 
 Evidence of the offline replay on the live cases (baseline, no model call):
 [`remediation-offline-2026-11-30`](../docs/evidence/remediation-offline-2026-11-30/).
-Still to run: the model's selection in REAL mode, and a preview (`-WhatIf`) on
-DC01 by the analyst. A preview shows what the script would do; it does not
+Model selection in REAL mode (Haiku 4.5 and 5.5, same four alerts): both chose
+what the baseline chooses, 4/4, so on these cases the model adds a written
+justification, not a different selection; one rubric finding for Haiku 4.5
+("external IP" for a lab address), none for Haiku 5.5 —
+[`remediation-real-2026-11-30`](../docs/evidence/remediation-real-2026-11-30/).
+Still to run: a preview (`-WhatIf`) on DC01 by the analyst. A preview shows what the script would do; it does not
 show that the real remediation works.
 
 ## Files
