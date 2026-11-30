@@ -28,5 +28,6 @@ command, closing the planned trigger). The negative paths of the checks
 tests check that they are present in the rendered script, and none has been
 run in PowerShell.
 
-The planned add will have raised rule 100220 in Wazuh; the triage feed was not
-running and that alert is not part of this evidence.
+The planned add is expected to raise rule 100220 in Wazuh; not verified in
+this session (the triage feed was not running), and that alert is not part of
+this evidence.
