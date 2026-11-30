@@ -394,9 +394,11 @@ Sources: [benchmark](../docs/evidence/benchmark-2026-11-24-prompt-v2/),
 [live trial](../docs/evidence/haiku55-live-trial-2026-11-24/).
 
 **What it costs.** No `temperature`, so verdicts are not reproducible call by
-call (measured with `--repeat`; decisions are enum fields and the tripwire
-floor is deterministic, so the variation is expected mostly in wording);
-about 2 s more per call (the analyst's decision at the gate dominates the
+call. Before the switch the variation was expected mostly in wording; the
+`--repeat 5` run showed otherwise: the priority (critical vs high on two
+attacks) and the action (false positive, monitor or manual review on the four
+benign alerts) changed between runs, while classification and escalation did
+not. Also about 2 s more per call (the analyst's decision at the gate dominates the
 response time); a small sample (14 benchmark alerts, 4 live).
 
 **Revision condition, fixed before the switch (met on 2026-11-30).** Over the next 20 live
