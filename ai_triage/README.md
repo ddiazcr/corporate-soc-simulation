@@ -190,9 +190,9 @@ AI_MODE=REAL python3 soc_ai_triage.py eval_mixed_alerts.json --eval
 # injection detection, latency (mean and p95), cost; and eval_raw_responses.<model>.jsonl
 ```
 
-**Default model: `claude-haiku-5-5` since 2026-11-30** (before that date every
-published benchmark and live run used `claude-haiku-4-5-20251001`; their
-evidence folders keep the files as they were named then). Why, and when the
+**Default model: `claude-haiku-5-5` since 2026-11-30.** Until this change the
+default was `claude-haiku-4-5-20251001`; evidence folders keep their files as
+they were named then. Why, and when the
 choice is revisited: see [Default model](#default-model-and-its-revision-condition).
 
 **Another model.** `AI_MODEL` picks the model for a comparison or a rollback.
@@ -208,10 +208,15 @@ AI_MODE=REAL AI_MODEL=claude-haiku-4-5-20251001 python3 soc_ai_triage.py eval_mi
 **Decision stability (`--repeat N`, 1–20, with `--eval`).** Models without
 `temperature` can word a verdict differently from one call to the next. With
 `--repeat N` each alert is triaged N times and the summary adds, per alert,
-whether every run reached the same decision (priority and action), both as
-the model gave it and as final after the tripwire floor
-(`decision_modelo_estable`, `decision_final_estable`), and lists the alerts
-whose decisions differed. Wording is not compared. Cost scales with N.
+how many runs produced a valid model verdict (`veredictos_modelo_validos`)
+and whether the decision (priority and action) was stable. The model's
+decision counts as stable only when all N runs returned a valid verdict and
+all agree (`decision_modelo_estable`): a run without a verdict means the model
+did not decide. The final decision (`decision_final_estable`) is reported
+separately, with how many of those stable alerts relied on the deterministic
+policy (tripwire floor) in some run (`decision_final_estable_con_respaldo`);
+`alertas_a_revisar` lists every alert that was not fully stable or where the
+policy took part. Wording is not compared. Cost scales with N.
 
 ```bash
 AI_MODE=REAL python3 soc_ai_triage.py eval_mixed_alerts.json --eval --repeat 5
@@ -387,7 +392,8 @@ the comparison if any of these happens:
 - an attack rated below its expected priority (a false negative);
 - a tripwire alert (100212, 100230) whose final verdict is not escalated;
 - more than 3 rubric findings in those 20 verdicts;
-- in a `--repeat 5` run, any alert whose **final** decision differs between runs.
+- in a `--repeat 5` run, any alert whose **final** decision differs between
+  runs, or any run without a valid model verdict.
 
 ### Why the feed does not use `tail -F` (diagnosed 2026-11-08)
 

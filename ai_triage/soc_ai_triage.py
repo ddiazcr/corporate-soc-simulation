@@ -51,9 +51,9 @@ DB_PATH = "casos_ad.db"
 DEDUP_WINDOW_MINUTES = 10
 MIN_LEVEL = 10  # only alerts at or above this Wazuh level are triaged
 MODE = os.environ.get("AI_MODE", "SIMULADO")  # "SIMULADO" or "REAL"
-# Default since 2026-11-30: chosen on the 2026-11-24 comparison and live trial
-# (docs/roadmap.md, Item 5), with a revision condition. Before that date every
-# published benchmark and live run used claude-haiku-4-5-20251001.
+# Default since 2026-11-30, chosen on the 2026-11-24 comparison and live trial
+# (docs/roadmap.md, Item 5), with a revision condition. Until this change the
+# default was claude-haiku-4-5-20251001.
 MODELO_POR_DEFECTO = "claude-haiku-5-5"
 # AI_MODEL selects another model (e.g. for a benchmark comparison). Only models
 # with a known price (PRECIOS) are accepted in REAL/--eval runs.
@@ -804,27 +804,54 @@ def percentil(valores, p):
     return round(orden[int(k) - 1], 3)
 
 
-def estabilidad(resultados):
-    """With --repeat: for each alert, did every run reach the same decision?
-    Decision = (priority, action), both as the model gave it and as final
-    (after the tripwire floor). Wording is not compared."""
+def estabilidad(resultados, repeticiones):
+    """With --repeat: per alert, how many runs produced a valid model verdict,
+    whether the model's decision was stable, and whether the final decision was.
+
+    Decision = (priority, action); wording is not compared.
+    * Model stable: all `repeticiones` runs present, every one with a valid
+      model verdict, and all the same. A run without a verdict (or a missing
+      run) means the model did not decide, so it never counts as stable.
+    * Final stable: the persisted decision was the same in every run. It is
+      reported with whether the deterministic policy took part (a run without
+      a model verdict decided by the tripwire floor, or a floor that raised the
+      model's verdict), since then the stability is not the model's.
+    """
     por_alerta = {}
     for r in resultados:
         por_alerta.setdefault(r["alerta"], []).append(r)
-    final_estables, modelo_estables, distintas = 0, 0, []
-    for n, filas in sorted(por_alerta.items()):
-        finales = {(f["prioridad"], f["accion"]) for f in filas}
-        del_modelo = {(f["prioridad_modelo"], f["accion_modelo"]) for f in filas}
-        final_estables += len(finales) == 1
-        modelo_estables += len(del_modelo) == 1
-        if len(finales) > 1 or len(del_modelo) > 1:
-            distintas.append({"alerta": n, "rule_id": filas[0]["rule_id"],
-                              "decisiones_finales": sorted(map(list, finales), key=str),
-                              "decisiones_modelo": sorted(map(list, del_modelo), key=str)})
     total = len(por_alerta)
-    return {"decision_final_estable": f"{final_estables}/{total}",
-            "decision_modelo_estable": f"{modelo_estables}/{total}",
-            "alertas_con_decisiones_distintas": distintas}
+    validos_total = 0
+    modelo_estables, final_estables, final_estables_con_respaldo = 0, 0, 0
+    detalle = []
+    for n, filas in sorted(por_alerta.items()):
+        validas = [f for f in filas if not f["modelo_sin_veredicto"]]
+        validos_total += len(validas)
+        del_modelo = {(f["prioridad_modelo"], f["accion_modelo"]) for f in validas}
+        finales = {(f["prioridad"], f["accion"]) for f in filas}
+        respaldo = any(f["modelo_sin_veredicto"] or f["piso_aplicado"] for f in filas)
+        completas = len(filas) == repeticiones
+        modelo_estable = completas and len(validas) == repeticiones and len(del_modelo) == 1
+        final_estable = completas and len(finales) == 1
+        modelo_estables += modelo_estable
+        final_estables += final_estable
+        final_estables_con_respaldo += final_estable and respaldo
+        if not (modelo_estable and final_estable) or respaldo:
+            detalle.append({
+                "alerta": n, "rule_id": filas[0]["rule_id"],
+                "corridas": f"{len(filas)}/{repeticiones}",
+                "veredictos_validos": f"{len(validas)}/{repeticiones}",
+                "decisiones_modelo": sorted(map(list, del_modelo), key=str),
+                "decisiones_finales": sorted(map(list, finales), key=str),
+                "intervino_respaldo": respaldo,
+            })
+    return {
+        "veredictos_modelo_validos": f"{validos_total}/{total * repeticiones}",
+        "decision_modelo_estable": f"{modelo_estables}/{total}",
+        "decision_final_estable": f"{final_estables}/{total}",
+        "decision_final_estable_con_respaldo": final_estables_con_respaldo,
+        "alertas_a_revisar": detalle,
+    }
 
 
 def main():
@@ -928,7 +955,7 @@ def main():
             "costo_total_usd": round(total_costo, 6),
         }
         if repeticiones > 1:
-            resumen.update(estabilidad(resultados))
+            resumen.update(estabilidad(resultados, repeticiones))
         print("\n=== EVALUACIÓN vs ground truth ===")
         for r in resultados:
             marca = "OK " if r["correcto"] else "MAL"

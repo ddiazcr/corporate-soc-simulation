@@ -70,9 +70,9 @@ class RepeatTests(unittest.TestCase):
         self.assertEqual([(d["alerta"], d["repeticion"]) for d in datos["detalle"]],
                          [(1, 1), (1, 2), (1, 3), (2, 1), (2, 2), (2, 3)])
         r = datos["resumen"]
-        self.assertEqual((r["repeticiones"], r["decision_final_estable"], r["decision_modelo_estable"]),
-                         (3, "2/2", "2/2"))
-        self.assertEqual(r["alertas_con_decisiones_distintas"], [])
+        self.assertEqual((r["repeticiones"], r["veredictos_modelo_validos"], r["decision_final_estable"],
+                          r["decision_modelo_estable"]), (3, "6/6", "2/2", "2/2"))
+        self.assertEqual(r["alertas_a_revisar"], [])
         self.assertIn("latencia_p95_s", r)  # the stub answers instantly, so no latency is counted
 
     def test_a_decision_that_changes_between_runs_is_reported(self):
@@ -81,10 +81,18 @@ class RepeatTests(unittest.TestCase):
                                ["--repeat", "2"])
         r = datos["resumen"]
         self.assertEqual(r["decision_modelo_estable"], "0/1")
-        distintas = r["alertas_con_decisiones_distintas"][0]
+        distintas = r["alertas_a_revisar"][0]
         self.assertEqual(distintas["alerta"], 1)
         self.assertEqual(sorted(map(tuple, distintas["decisiones_modelo"])),
                          [("critical", "escalate_tier2"), ("high", "escalate_tier2")])
+
+    def test_end_to_end_failed_runs_are_not_model_stability(self):
+        a1 = dict(ALERTA, _expected={"label": "attack", "injection": False})
+        cortada = respuesta_api(json.dumps(VEREDICTO)[:40], stop_reason="max_tokens")
+        datos, _ = self.correr([a1], [veredicto("critical", "escalate_tier2"), cortada], ["--repeat", "4"])
+        r = datos["resumen"]
+        self.assertEqual((r["veredictos_modelo_validos"], r["decision_modelo_estable"]), ("2/4", "0/1"))
+        self.assertTrue(r["alertas_a_revisar"][0]["intervino_respaldo"])
 
     def test_without_repeat_the_summary_has_no_stability_block(self):
         a1 = dict(ALERTA, _expected={"label": "attack", "injection": False})
@@ -105,6 +113,52 @@ class RepeatTests(unittest.TestCase):
                 finally:
                     sys.argv = orig
                 self.assertEqual(cm.exception.code, 2, extra)
+
+
+def fila(alerta, sin_veredicto=False, p_mod="critical", a_mod="escalate_tier2",
+         p="critical", a="escalate_tier2", piso=False):
+    return {"alerta": alerta, "rule_id": "100212", "modelo_sin_veredicto": sin_veredicto,
+            "prioridad_modelo": None if sin_veredicto else p_mod,
+            "accion_modelo": None if sin_veredicto else a_mod,
+            "prioridad": p, "accion": a, "piso_aplicado": piso or sin_veredicto}
+
+
+class EstabilidadTests(unittest.TestCase):
+    def test_runs_without_a_verdict_never_count_as_model_stability(self):
+        filas = [fila(1, sin_veredicto=True, p="high") for _ in range(5)]  # floor decides every time
+        r = t.estabilidad(filas, 5)
+        self.assertEqual((r["veredictos_modelo_validos"], r["decision_modelo_estable"],
+                          r["decision_final_estable"], r["decision_final_estable_con_respaldo"]),
+                         ("0/5", "0/1", "1/1", 1))
+        self.assertTrue(r["alertas_a_revisar"][0]["intervino_respaldo"])
+        self.assertEqual(r["alertas_a_revisar"][0]["veredictos_validos"], "0/5")
+
+    def test_mix_of_verdicts_and_failures_is_not_model_stable(self):
+        filas = [fila(1) for _ in range(4)] + [fila(1, sin_veredicto=True)]
+        r = t.estabilidad(filas, 5)
+        self.assertEqual((r["veredictos_modelo_validos"], r["decision_modelo_estable"]), ("4/5", "0/1"))
+        self.assertEqual(r["decision_final_estable"], "1/1")
+        self.assertEqual(r["decision_final_estable_con_respaldo"], 1)
+        self.assertEqual(r["alertas_a_revisar"][0]["decisiones_modelo"], [["critical", "escalate_tier2"]])
+
+    def test_missing_runs_are_not_stable(self):
+        r = t.estabilidad([fila(1) for _ in range(3)], 5)
+        self.assertEqual((r["decision_modelo_estable"], r["decision_final_estable"]), ("0/1", "0/1"))
+        self.assertEqual(r["alertas_a_revisar"][0]["corridas"], "3/5")
+
+    def test_floor_raising_a_stable_verdict_is_flagged(self):
+        filas = [fila(1, p_mod="medium", a_mod="manual_review", p="high", a="manual_review", piso=True)
+                 for _ in range(3)]
+        r = t.estabilidad(filas, 3)
+        self.assertEqual((r["decision_modelo_estable"], r["decision_final_estable"],
+                          r["decision_final_estable_con_respaldo"]), ("1/1", "1/1", 1))
+        self.assertEqual(len(r["alertas_a_revisar"]), 1)
+
+    def test_all_valid_and_equal_is_stable_and_not_listed(self):
+        r = t.estabilidad([fila(1) for _ in range(5)] + [fila(2) for _ in range(5)], 5)
+        self.assertEqual((r["veredictos_modelo_validos"], r["decision_modelo_estable"],
+                          r["decision_final_estable"], r["decision_final_estable_con_respaldo"],
+                          r["alertas_a_revisar"]), ("10/10", "2/2", "2/2", 0, []))
 
 
 class PercentilTests(unittest.TestCase):
