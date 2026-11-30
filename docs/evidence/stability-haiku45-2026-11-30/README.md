@@ -32,6 +32,12 @@ python soc_ai_triage.py eval_mixed_alerts.json --eval --repeat 5 | Tee-Object "$
 
 Haiku 5.5 columns: [stability-2026-11-30](../stability-2026-11-30/).
 
+The Haiku 4.5 costs cover the completed runs only. They exclude the
+interrupted first attempt (see Run notes): $0.207216 for its 37 completed calls
+(sum of the per-call costs in its console), plus call 38, whose usage is
+unknown because it was stopped before a response arrived. Spent on Haiku 4.5
+in this measurement: $0.603891 plus that call.
+
 ## Per alert (Haiku 4.5)
 
 Synthetic set (`eval_mixed_alerts.json`), each decision 5 of 5 runs:
