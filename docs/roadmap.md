@@ -194,9 +194,15 @@ result against criteria fixed before the run, pass or fail.
   4625 with the locked status, and whether it still chains to 60122 (the rule
   100200 correlates on), is checked with `wazuh-logtest` on a sample event. If
   locked-account failures do not reach 60122, 100200 may count only the first
-  5 failures and never fire. Then the run is still done and the outcome
-  reported as a detection finding (a stale credential after hardening is
-  invisible to 100200), with no rule change in this item.
+  5 failures and never fire. The run is still done; see "If 100200 does not
+  fire" below.
+- **If 100200 does not fire.** The events are kept and the outcome recorded
+  as "no alert to evaluate". The triage is not called, no classification
+  result is assigned, and B1 is **not** added to `eval_live_cases.v2.json`:
+  the fixture and every AI metric depend on getting an authentic alert. The
+  missed detection is described as observed in this run (this account, this
+  cadence, this configuration), not generalised to stale credentials as a
+  class; no rule change in this item.
 
 ### What the model receives (fixed before evaluating)
 
@@ -256,7 +262,9 @@ pattern. SCAN01 and APP01 need new AD objects and are not planned.
 
 **Acceptance criteria**
 - Pre-check done and recorded (which rule takes a locked-account 4625).
-- B1 run with the evidence above kept raw (events, alert, triage request and
+- If no alert: events kept, "no alert to evaluate" recorded, no triage, no
+  fixture, the miss described for this run only.
+- If an alert: B1 run with the evidence above kept raw (events, alert, triage request and
   response, cost, latency), in an evidence folder.
 - `eval_live_cases.v2.json` added; the result reported against the criteria,
   label result and reasoning findings separately, pass or fail.
