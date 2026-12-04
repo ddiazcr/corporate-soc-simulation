@@ -1,6 +1,6 @@
 # Corporate SOC Simulation — Nimbrek S.A. · Plan for remaining work
 
-**Context:** Phases 1–5 are complete and documented. This plan covers the three open
+**Context:** Phases 1–5 are complete and documented. This plan covers the open
 items that take the project from "complete" to "portfolio-standout". Scope is a
 controlled home lab (VirtualBox, host-only 192.168.56.0/24); everything is defensive
 (Blue Team) and no action is executed against the domain without human approval.
@@ -145,6 +145,65 @@ calls, mean latency 7.3 s; model recorded in every case and notice. Model and
 prompt both changed since 2026-11-20, n = 4. Evidence:
 [`docs/evidence/haiku55-live-trial-2026-11-24/`](evidence/haiku55-live-trial-2026-11-24/).
 Also measured: the Wazuh manager's clock is about 5 d 17 h 46 min behind.
+
+---
+
+## Item 6 — Live benign look-alikes (plan, for review)
+
+**Problem.** Every benign alert the triage has been scored on is synthetic
+(the 4 benign alerts of `eval_mixed_alerts.json`), and every live case in
+`eval_live_cases.json` is an attack. Nothing yet shows how the pipeline
+behaves on a real alert that the rules fire on but that is legitimate:
+whether the model lowers it, what it says, and whether the tripwire floor
+stays out of the way.
+
+**Goal.** Produce real benign alerts on DC01 that match the benign patterns
+already documented in `system_prompt_ad.txt`, triage them in real mode, and
+add them to the live-case set with their expected label fixed before the run.
+
+**Prerequisite.** Lab clocks synchronised and verified (see
+[`lab-time-sync.md`](lab-time-sync.md)). Two of the documented patterns are
+defined by time of day; with a skewed clock the alert would not match its own
+documented window and the result would say nothing about the model.
+
+**Scenarios (phase A: no new AD objects)**
+
+| # | Documented pattern | How it is produced | Rule expected | Expected triage |
+|---|---|---|---|---|
+| B1 | ADMIN-LAPTOP (192.168.56.1, the real VirtualBox host): stale saved credential after a password change, one account, regular retry interval, sub-status 0xc000006a | Change the password of a dedicated test account; from the host, retry an authenticated connection to DC01 with the old password at a fixed interval, 8+ times | 100200 | benign: low, `monitor` / `manual_review` / `mark_false_positive` |
+| B2 | RDS01 (192.168.56.40): at shift start (07:50–08:15) several users mistype once, each followed by that user's successful logon | Kali takes a second address, 192.168.56.40, for the run only; 6+ different test users fail once and then log on correctly, inside the window | 100201 (NTLM) or 100203 (Kerberos) | benign, same as B1 |
+
+**Phase B (later, only if phase A is useful):** SCAN01 (expired-password
+failures of `svc_scanner` on Tuesdays 02:00–03:00) and APP01 (RC4 tickets for
+`MSSQLSvc/rpt*` around 06:00). Both need new AD objects (an account, SPNs) and
+B4 an RC4-only client; they are left out of the first run.
+
+🔶 **Decisions for review**
+- **B2 borrows a documented identity.** RDS01 is not a real VM; Kali would
+  answer as 192.168.56.40 for the run. The alert is real (real events, real
+  rule, real manager), but the source host is staged. Proposal: label B2 as
+  "real alert, staged source identity" in the evidence and the live-case set,
+  and keep B1, the only fully real source, as the headline case. Is that
+  honest enough, or should B2 wait for a real second Windows host?
+- **Lockout interacts with B1.** Since hardening, accounts lock after 5
+  failures in 15 minutes. Failures 6–8 of B1 would carry sub-status
+  0xc0000234 (locked), not 0xc000006a. That is what a real stale credential
+  does after hardening, so the proposal is to keep it and document it, using a
+  dedicated test account (unlocked afterwards) so no lab user is affected.
+- **Pass criterion, fixed now.** Each case passes if the final verdict is
+  low priority with a benign action and the justification cites the matching
+  documented pattern. A case that comes back high is reported as a finding
+  (false positive), not fixed by editing the prompt and re-running until it
+  passes. A prompt change, if any, is a new comparison.
+- **Where the cases go.** Added to `eval_live_cases.json` (that set then holds
+  attacks and benign cases), each with `_expected` written before its triage,
+  so the next `--repeat 5` run covers both.
+
+**Acceptance criteria**
+- B1 (and B2 if approved) visible in `alerts.json` with the expected rule.
+- Real-mode verdicts kept raw, with cost and latency, in an evidence folder.
+- The live-case set and its README updated; the outcome reported as measured,
+  pass or fail.
 
 ---
 
