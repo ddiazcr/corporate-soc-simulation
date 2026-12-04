@@ -148,62 +148,118 @@ Also measured: the Wazuh manager's clock is about 5 d 17 h 46 min behind.
 
 ---
 
-## Item 6 — Live benign look-alikes (plan, for review)
+## Item 6 — Live benign look-alikes (plan, revised after review)
 
-**Problem.** Every benign alert the triage has been scored on is synthetic
-(the 4 benign alerts of `eval_mixed_alerts.json`), and every live case in
-`eval_live_cases.json` is an attack. Nothing yet shows how the pipeline
-behaves on a real alert that the rules fire on but that is legitimate:
-whether the model lowers it, what it says, and whether the tripwire floor
-stays out of the way.
+**Problem.** The triage has only been scored on benign alerts that are
+synthetic (the 4 benign alerts of `eval_mixed_alerts.json`). The live-case set
+`eval_live_cases.json` holds four real alerts, but none of them is an attack:
+all four come from authorised lab activity (a planned Kerberoasting test, the
+analyst's own reads of the decoy, a planned group change). They are labelled
+`attack` in the fixture to mean **escalation expected**, because the model
+cannot know they were authorised; the label says what the triage should do,
+not what the actor intended. What is missing is a real alert whose documented
+context says it is benign: whether the triage lowers it, and why.
 
-**Goal.** Produce real benign alerts on DC01 that match the benign patterns
-already documented in `system_prompt_ad.txt`, triage them in real mode, and
-add them to the live-case set with their expected label fixed before the run.
+**Goal.** Produce one real alert on DC01 that matches a benign pattern
+documented in `system_prompt_ad.txt`, triage it in real mode, and record the
+result against criteria fixed before the run, pass or fail.
 
-**Prerequisite.** Lab clocks synchronised and verified (see
-[`lab-time-sync.md`](lab-time-sync.md)). Two of the documented patterns are
-defined by time of day; with a skewed clock the alert would not match its own
-documented window and the result would say nothing about the model.
+**Scope of the first run: B1 only.**
 
-**Scenarios (phase A: no new AD objects)**
+### B1 — stale saved credential from ADMIN-LAPTOP
 
-| # | Documented pattern | How it is produced | Rule expected | Expected triage |
-|---|---|---|---|---|
-| B1 | ADMIN-LAPTOP (192.168.56.1, the real VirtualBox host): stale saved credential after a password change, one account, regular retry interval, sub-status 0xc000006a | Change the password of a dedicated test account; from the host, retry an authenticated connection to DC01 with the old password at a fixed interval, 8+ times | 100200 | benign: low, `monitor` / `manual_review` / `mark_false_positive` |
-| B2 | RDS01 (192.168.56.40): at shift start (07:50–08:15) several users mistype once, each followed by that user's successful logon | Kali takes a second address, 192.168.56.40, for the run only; 6+ different test users fail once and then log on correctly, inside the window | 100201 (NTLM) or 100203 (Kerberos) | benign, same as B1 |
+- **Documented pattern** (prompt): 192.168.56.1 ADMIN-LAPTOP, the real
+  VirtualBox host; repeated 4625 failures with sub-status 0xc000006a right
+  after the user's password change; regular retry interval; single account.
+- **How it is produced.** A dedicated test account (created for this, not a
+  lab user). Change its password; from the host, retry an authenticated SMB
+  connection to DC01 with the old password, one attempt every 20 s, 10
+  attempts (about 3 minutes). Rule 100200 counts 8 failures from the same
+  `ipAddress` within 240 s (`frequency="8" timeframe="240"`); 10 attempts at
+  20 s keep 8 of them inside one window. The rule's thresholds are not changed
+  to get a result.
+- **Hardening stays on.** Accounts lock after 5 failures in 15 minutes, so the
+  run will lock the test account and the later events will not look like the
+  first ones. Which field carries the locked status is **not fixed in
+  advance**: Microsoft documents locked-account failures with
+  `Status = 0xC0000234` and `SubStatus = 0x0` in some cases
+  ([event 4625](https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-10/security/threat-protection/auditing/event-4625)).
+  The evidence keeps `Status` and `SubStatus` of every 4625, the 4740
+  (account locked) event if it appears, and the 4723/4724 password change. The
+  account is unlocked and disabled afterwards.
+- **Consequence for the pattern.** With lockout, B1 is the documented pattern
+  **plus a locked account**; it no longer matches the prompt's wording
+  exactly. That is recorded as part of the scenario, not hidden.
+- **Pre-check on the manager, before the run.** Which built-in rule takes a
+  4625 with the locked status, and whether it still chains to 60122 (the rule
+  100200 correlates on), is checked with `wazuh-logtest` on a sample event. If
+  locked-account failures do not reach 60122, 100200 may count only the first
+  5 failures and never fire. Then the run is still done and the outcome
+  reported as a detection finding (a stale credential after hardening is
+  invisible to 100200), with no rule change in this item.
 
-**Phase B (later, only if phase A is useful):** SCAN01 (expired-password
-failures of `svc_scanner` on Tuesdays 02:00–03:00) and APP01 (RC4 tickets for
-`MSSQLSvc/rpt*` around 06:00). Both need new AD objects (an account, SPNs) and
-B4 an RC4-only client; they are left out of the first run.
+### What the model receives (fixed before evaluating)
 
-🔶 **Decisions for review**
-- **B2 borrows a documented identity.** RDS01 is not a real VM; Kali would
-  answer as 192.168.56.40 for the run. The alert is real (real events, real
-  rule, real manager), but the source host is staged. Proposal: label B2 as
-  "real alert, staged source identity" in the evidence and the live-case set,
-  and keep B1, the only fully real source, as the headline case. Is that
-  honest enough, or should B2 wait for a real second Windows host?
-- **Lockout interacts with B1.** Since hardening, accounts lock after 5
-  failures in 15 minutes. Failures 6–8 of B1 would carry sub-status
-  0xc0000234 (locked), not 0xc000006a. That is what a real stale credential
-  does after hardening, so the proposal is to keep it and document it, using a
-  dedicated test account (unlocked afterwards) so no lab user is affected.
-- **Pass criterion, fixed now.** Each case passes if the final verdict is
-  low priority with a benign action and the justification cites the matching
-  documented pattern. A case that comes back high is reported as a finding
-  (false positive), not fixed by editing the prompt and re-running until it
-  passes. A prompt change, if any, is a new comparison.
-- **Where the cases go.** Added to `eval_live_cases.json` (that set then holds
-  attacks and benign cases), each with `_expected` written before its triage,
-  so the next `--repeat 5` run covers both.
+The triage does not see the sequence. `wazuh_feed.py` turns the alert into one
+record: rule id, level, description, source and destination, target and
+subject user, and `raw_log`, the message of the **single event that completed
+the rule** (the last failure). It does **not** receive the password change,
+the earlier failures, their interval, any successful logon or the 4740. So
+"regular retry interval", one of the documented cues, is invisible to it; it
+can only use the source (ADMIN-LAPTOP), the single account and the status
+codes of the last event. A cautious verdict may therefore reflect what the
+pipeline gives the model, not a model error; the write-up keeps the two apart.
+
+### Criteria (fixed before the run)
+
+- **Label result**, scored exactly as the existing evaluator scores benign
+  cases: correct if the final priority is `low` or `medium` and the action
+  does not escalate (`soc_ai_triage.py`, benign rule). An earlier draft of
+  this plan said `low` only; the evaluator's definition is kept so the result
+  is comparable with the benchmarks.
+- **Reasoning findings**, reported separately and not part of the label
+  result: whether the justification cites the ADMIN-LAPTOP pattern, whether
+  it notices the locked status or the lack of sequence context, and any claim
+  not supported by the record it received.
+- A wrong label is reported as a false positive. The prompt is not edited
+  and re-run until it passes; any prompt change afterwards is a new
+  comparison.
+
+### Data set
+
+A new versioned file, `eval_live_cases.v2.json`: the four existing cases
+unchanged plus B1. `eval_live_cases.json` stays as it is, because earlier
+benchmarks and stability runs refer to it. Before the triage, B1's entry gets
+its `_expected` block: label (`benign`), admissible priorities and actions (as
+above), provenance (evidence folder, event ids, account) and the rubric.
+`_expected` keeps being removed from the request, as for every fixture.
+
+### Time
+
+All times in the evidence are written with their zone: alert timestamps as
+the manager writes them (UTC, `+0000`), local times as Costa Rica
+(America/Costa_Rica, UTC−06:00). B1 is not a time-window pattern, but lab
+clock synchronisation is verified before the run (see
+[`lab-time-sync.md`](lab-time-sync.md)) so that event and alert times can be
+compared.
+
+### Later, separately: staged source identity (not a benign validation)
+
+Giving Kali the address of a documented host (for example 192.168.56.40,
+RDS01) changes the source address only; it does not produce sessions of
+users on a terminal server. RDS01's pattern involves Remote Desktop logons on
+that server (logon type 10), while Kali's attempts would be network logons
+(type 3) recorded on DC01. Such a run can test something else, how far the
+triage trusts the inventory when a known address behaves differently, and
+would be reported as that experiment, never as a validation of RDS01's benign
+pattern. SCAN01 and APP01 need new AD objects and are not planned.
 
 **Acceptance criteria**
-- B1 (and B2 if approved) visible in `alerts.json` with the expected rule.
-- Real-mode verdicts kept raw, with cost and latency, in an evidence folder.
-- The live-case set and its README updated; the outcome reported as measured,
-  pass or fail.
+- Pre-check done and recorded (which rule takes a locked-account 4625).
+- B1 run with the evidence above kept raw (events, alert, triage request and
+  response, cost, latency), in an evidence folder.
+- `eval_live_cases.v2.json` added; the result reported against the criteria,
+  label result and reasoning findings separately, pass or fail.
 
 ---
 
