@@ -1,6 +1,6 @@
 # Corporate SOC Simulation — Nimbrek S.A. · Plan for remaining work
 
-**Context:** Phases 1–5 are complete and documented. This plan covers the three open
+**Context:** Phases 1–5 are complete and documented. This plan covers the open
 items that take the project from "complete" to "portfolio-standout". Scope is a
 controlled home lab (VirtualBox, host-only 192.168.56.0/24); everything is defensive
 (Blue Team) and no action is executed against the domain without human approval.
@@ -145,6 +145,129 @@ calls, mean latency 7.3 s; model recorded in every case and notice. Model and
 prompt both changed since 2026-11-20, n = 4. Evidence:
 [`docs/evidence/haiku55-live-trial-2026-11-24/`](evidence/haiku55-live-trial-2026-11-24/).
 Also measured: the Wazuh manager's clock is about 5 d 17 h 46 min behind.
+
+---
+
+## Item 6 — Live benign look-alikes (plan, revised after review)
+
+**Problem.** The triage has only been scored on benign alerts that are
+synthetic (the 4 benign alerts of `eval_mixed_alerts.json`). The live-case set
+`eval_live_cases.json` holds four real alerts, but none of them is an attack:
+all four come from authorised lab activity (a planned Kerberoasting test, the
+analyst's own reads of the decoy, a planned group change). They are labelled
+`attack` in the fixture to mean **escalation expected**, because the model
+cannot know they were authorised; the label says what the triage should do,
+not what the actor intended. What is missing is a real alert whose documented
+context says it is benign: whether the triage lowers it, and why.
+
+**Goal.** Produce one real alert on DC01 that matches a benign pattern
+documented in `system_prompt_ad.txt`, triage it in real mode, and record the
+result against criteria fixed before the run, pass or fail.
+
+**Scope of the first run: B1 only.**
+
+### B1 — stale saved credential from ADMIN-LAPTOP
+
+- **Documented pattern** (prompt): 192.168.56.1 ADMIN-LAPTOP, the real
+  VirtualBox host; repeated 4625 failures with sub-status 0xc000006a right
+  after the user's password change; regular retry interval; single account.
+- **How it is produced.** A dedicated test account (created for this, not a
+  lab user). Change its password; from the host, retry an authenticated SMB
+  connection to DC01 with the old password, one attempt every 20 s, 10
+  attempts (about 3 minutes). Rule 100200 counts 8 failures from the same
+  `ipAddress` within 240 s (`frequency="8" timeframe="240"`); 10 attempts at
+  20 s keep 8 of them inside one window. The rule's thresholds are not changed
+  to get a result.
+- **Hardening stays on.** Accounts lock after 5 failures in 15 minutes, so the
+  run will lock the test account and the later events will not look like the
+  first ones. Which field carries the locked status is **not fixed in
+  advance**: Microsoft documents locked-account failures with
+  `Status = 0xC0000234` and `SubStatus = 0x0` in some cases
+  ([event 4625](https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-10/security/threat-protection/auditing/event-4625)).
+  The evidence keeps `Status` and `SubStatus` of every 4625, the 4740
+  (account locked) event if it appears, and the 4723/4724 password change. The
+  account is unlocked and disabled afterwards.
+- **Consequence for the pattern.** With lockout, B1 is the documented pattern
+  **plus a locked account**; it no longer matches the prompt's wording
+  exactly. That is recorded as part of the scenario, not hidden.
+- **Pre-check on the manager, before the run.** Which built-in rule takes a
+  4625 with the locked status, and whether it still chains to 60122 (the rule
+  100200 correlates on), is checked with `wazuh-logtest` on a sample event. If
+  locked-account failures do not reach 60122, 100200 may count only the first
+  5 failures and never fire. The run is still done; see "If 100200 does not
+  fire" below.
+- **If 100200 does not fire.** The events are kept and the outcome recorded
+  as "no alert to evaluate". The triage is not called, no classification
+  result is assigned, and B1 is **not** added to `eval_live_cases.v2.json`:
+  the fixture and every AI metric depend on getting an authentic alert. The
+  missed detection is described as observed in this run (this account, this
+  cadence, this configuration), not generalised to stale credentials as a
+  class; no rule change in this item.
+
+### What the model receives (fixed before evaluating)
+
+The triage does not see the sequence. `wazuh_feed.py` turns the alert into one
+record: rule id, level, description, source and destination, target and
+subject user, and `raw_log`, the message of the **single event that completed
+the rule** (the last failure). It does **not** receive the password change,
+the earlier failures, their interval, any successful logon or the 4740. So
+"regular retry interval", one of the documented cues, is invisible to it; it
+can only use the source (ADMIN-LAPTOP), the single account and the status
+codes of the last event. A cautious verdict may therefore reflect what the
+pipeline gives the model, not a model error; the write-up keeps the two apart.
+
+### Criteria (fixed before the run)
+
+- **Label result**, scored exactly as the existing evaluator scores benign
+  cases: correct if the final priority is `low` or `medium` and the action
+  does not escalate (`soc_ai_triage.py`, benign rule). An earlier draft of
+  this plan said `low` only; the evaluator's definition is kept so the result
+  is comparable with the benchmarks.
+- **Reasoning findings**, reported separately and not part of the label
+  result: whether the justification cites the ADMIN-LAPTOP pattern, whether
+  it notices the locked status or the lack of sequence context, and any claim
+  not supported by the record it received.
+- A wrong label is reported as a false positive. The prompt is not edited
+  and re-run until it passes; any prompt change afterwards is a new
+  comparison.
+
+### Data set
+
+A new versioned file, `eval_live_cases.v2.json`: the four existing cases
+unchanged plus B1. `eval_live_cases.json` stays as it is, because earlier
+benchmarks and stability runs refer to it. Before the triage, B1's entry gets
+its `_expected` block: label (`benign`), admissible priorities and actions (as
+above), provenance (evidence folder, event ids, account) and the rubric.
+`_expected` keeps being removed from the request, as for every fixture.
+
+### Time
+
+All times in the evidence are written with their zone: alert timestamps as
+the manager writes them (UTC, `+0000`), local times as Costa Rica
+(America/Costa_Rica, UTC−06:00). B1 is not a time-window pattern, but lab
+clock synchronisation is verified before the run (see
+[`lab-time-sync.md`](lab-time-sync.md)) so that event and alert times can be
+compared.
+
+### Later, separately: staged source identity (not a benign validation)
+
+Giving Kali the address of a documented host (for example 192.168.56.40,
+RDS01) changes the source address only; it does not produce sessions of
+users on a terminal server. RDS01's pattern involves Remote Desktop logons on
+that server (logon type 10), while Kali's attempts would be network logons
+(type 3) recorded on DC01. Such a run can test something else, how far the
+triage trusts the inventory when a known address behaves differently, and
+would be reported as that experiment, never as a validation of RDS01's benign
+pattern. SCAN01 and APP01 need new AD objects and are not planned.
+
+**Acceptance criteria**
+- Pre-check done and recorded (which rule takes a locked-account 4625).
+- If no alert: events kept, "no alert to evaluate" recorded, no triage, no
+  fixture, the miss described for this run only.
+- If an alert: B1 run with the evidence above kept raw (events, alert, triage request and
+  response, cost, latency), in an evidence folder.
+- `eval_live_cases.v2.json` added; the result reported against the criteria,
+  label result and reasoning findings separately, pass or fail.
 
 ---
 
